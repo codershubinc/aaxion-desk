@@ -26,6 +26,13 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "com.codershubinc.aaxion_desk.MainKt"
+        jvmArgs(
+            "-Xms64m",
+            "-Xmx384m",
+            "-XX:+UseG1GC",
+            "-XX:G1PeriodicGCInterval=30000",
+            "-XX:+UseStringDeduplication"
+        )
 
         nativeDistributions {
             val hasDpkgDeb = System.getenv("PATH")
