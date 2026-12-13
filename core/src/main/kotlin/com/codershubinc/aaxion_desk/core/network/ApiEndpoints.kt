@@ -1,0 +1,105 @@
+package com.codershubinc.aaxion_desk.core.network
+
+/**
+ * Centralized API route definitions and endpoint constants for the Aaxion Server.
+ */
+object ApiEndpoints {
+
+    const val API_PREFIX = "/api/"
+    const val API_V1_PREFIX = "/api/v1"
+    const val PING = "/api/v1/ping"
+
+    object AUTH {
+        const val LOGIN = "/api/v1/auth/login"
+        const val REGISTER = "/api/v1/auth/register"
+        const val LOGOUT = "/api/v1/auth/logout"
+        const val TOKEN_GENERATE = "/api/v1/auth/token/generate"
+        const val TOKEN_REMOVE = "/api/v1/auth/token/remove"
+    }
+
+    object FILES {
+        const val VIEW = "/api/v1/files/view"
+        const val CREATE_DIR = "/api/v1/files/directory/create"
+        const val UNZIP = "/api/v1/files/unzip"
+        const val UPLOAD = "/api/v1/files/upload"
+        const val DOWNLOAD = "/api/v1/files/download"
+        const val STREAM = "/api/v1/files/stream"
+        const val DELETE = "/api/v1/files/delete"
+        const val RENAME = "/api/v1/files/rename"
+        const val MOVE = "/api/v1/files/move"
+        const val COPY = "/api/v1/files/copy"
+        const val SEARCH = "/api/v1/files/search"
+        const val THUMBNAIL = "/api/v1/images/thumbnail"
+        const val VIEW_IMAGE = "/api/v1/images/view"
+        const val SHARE_REQUEST = "/api/v1/share/temp/request"
+        const val SHARE_DOWNLOAD = "/api/v1/share/temp"
+    }
+
+    object IMAGES {
+        const val THUMBNAIL = "/api/v1/images/thumbnail"
+        const val THUMB = "/api/v1/images/thumb"
+        const val VIEW = "/api/v1/images/view"
+    }
+
+    object SHARE {
+        const val TEMP = "/api/v1/share/temp"
+        const val REQUEST = "/api/v1/share/temp/request"
+    }
+
+    object TOKENS {
+        const val GENERATE = "/api/v1/anonymous/token/generate"
+        const val REVOKE = "/api/v1/anonymous/token/revoke"
+        const val LIST = "/api/v1/anonymous/tokens"
+        const val INFO = "/api/v1/anonymous/token/info"
+        const val VALIDATE = "/api/v1/anonymous/token/validate"
+        const val GUEST_UPLOAD_FILE = "/api/v1/anonymous/upload"
+        const val GUEST_UPLOAD_CHUNK_START = "/api/v1/anonymous/upload/chunk/start"
+        const val GUEST_UPLOAD_CHUNK = "/api/v1/anonymous/upload/chunk"
+        const val GUEST_UPLOAD_CHUNK_COMPLETE = "/api/v1/anonymous/upload/chunk/complete"
+    }
+
+    object CHUNKS {
+        const val START = "/api/v1/files/upload/chunk/start"
+        const val UPLOAD = "/api/v1/files/upload/chunk"
+        const val COMPLETE = "/api/v1/files/upload/chunk/complete"
+    }
+
+    object SYSTEM {
+        const val PING = "/api/v1/ping"
+        const val INFO = "/api/v1/system/info"
+        const val GET_ROOT_PATH = "/api/v1/system/root-path"
+        const val STORAGE = "/api/v1/system/storage"
+    }
+
+    object MUSIC {
+        const val LIST = "/api/v1/music"
+        const val GET = "/api/v1/music/get"
+        const val SEARCH = "/api/v1/music/search"
+        const val ADD = "/api/v1/music/add"
+        const val UPDATE = "/api/v1/music/update"
+        const val STREAM = "/api/v1/music/stream"
+    }
+
+    object WATCH_LIBRARY {
+        const val DEFAULT_BASE_URL = "http://localhost:3001"
+        const val LIBRARY = "/api/library"
+        const val SCROBBLE = "/api/webhooks/scrobble"
+        const val IMDB_CHECK = "/api/imdb/"
+        const val MOVIES = "/api/movies"
+        const val SERIES = "/api/series"
+        const val SEARCH = "/api/search"
+        const val LAST_SEEN = "/api/last-seen"
+        const val STATS = "/api/stats"
+        const val RANDOM = "/api/random"
+        const val BATCH = "/api/library/batch"
+        const val EXPORT = "/api/library/export"
+    }
+
+    fun url(baseUrl: String, endpoint: String): String {
+        val cleanBase = baseUrl.trimEnd('/')
+        val cleanEndpoint = if (endpoint.startsWith("/")) endpoint else "/$endpoint"
+        return "$cleanBase$cleanEndpoint"
+    }
+
+    fun pingUrl(baseUrl: String): String = url(baseUrl, PING)
+}
