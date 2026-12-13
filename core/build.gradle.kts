@@ -15,6 +15,8 @@ dependencies {
     api(libs.gson)
     implementation(libs.jmdns)
     implementation(libs.sqlite.jdbc)
+    implementation(libs.dbus.java.core)
+    implementation(libs.dbus.java.transport.unix)
 
     testImplementation(libs.junit)
 }
