@@ -1,0 +1,1475 @@
+package com.codershubinc.aaxion_desk
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import java.awt.AWTEvent
+import java.awt.Component
+import java.awt.Container
+import java.awt.Dimension
+import java.awt.KeyboardFocusManager
+import java.awt.Toolkit
+import java.awt.event.AWTEventListener
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
+import java.awt.event.KeyEvent as AwtKeyEvent
+import java.awt.event.MouseEvent
+import java.awt.event.WindowEvent
+import java.awt.event.WindowFocusListener
+import javax.swing.SwingUtilities
+import com.codershubinc.aaxion_desk.core.AppConstants
+import com.codershubinc.aaxion_desk.core.data.AuthRepository
+import com.codershubinc.aaxion_desk.core.data.AuthSession
+import com.codershubinc.aaxion_desk.core.data.OmdbMetadataCacheDb
+import com.codershubinc.aaxion_desk.core.data.PosterCacheManager
+import com.codershubinc.aaxion_desk.core.data.PreferencesStore
+import com.codershubinc.aaxion_desk.core.data.TokenManager
+import com.codershubinc.aaxion_desk.core.data.UploadRepository
+import com.codershubinc.aaxion_desk.core.data.VideoMetadataCacheDb
+import com.codershubinc.aaxion_desk.core.external.watchlibrary.WatchLibraryManager
+import com.codershubinc.aaxion_desk.core.media.MediaDirectoryManager
+import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
+import com.codershubinc.aaxion_desk.core.media.engine.AaxionMediaEngine
+import com.codershubinc.aaxion_desk.core.media.mediasession.DesktopMediaSessionManager
+import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
+import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerController
+import com.codershubinc.aaxion_desk.core.media.video.VideoPlayerController
+import com.codershubinc.aaxion_desk.core.model.AccentTheme
+import com.codershubinc.aaxion_desk.core.network.JmDnsServerDiscovery
+import com.codershubinc.aaxion_desk.core.network.NetworkRouting
+import com.codershubinc.aaxion_desk.core.network.OmdbClient
+import com.codershubinc.aaxion_desk.core.network.ServerPingHelper
+import com.codershubinc.aaxion_desk.core.network.ServerPingStatus
+import com.codershubinc.aaxion_desk.core.network.buildArtworkUrl
+import com.codershubinc.aaxion_desk.core.network.buildStreamUrl
+import com.codershubinc.aaxion_desk.core.upload.UploadManager
+import com.codershubinc.aaxion_desk.feature.auth.AuthViewModel
+import com.codershubinc.aaxion_desk.feature.auth.LoginScreen
+import com.codershubinc.aaxion_desk.feature.drive.DriveViewModel
+import com.codershubinc.aaxion_desk.feature.drive.components.DriveFilesView
+import com.codershubinc.aaxion_desk.feature.drive.components.SidebarUploadTile
+import com.codershubinc.aaxion_desk.feature.home.HomeScreen
+import com.codershubinc.aaxion_desk.feature.mediahub.MediaHubScreen
+import com.codershubinc.aaxion_desk.feature.mediahub.MediaHubViewModel
+import com.codershubinc.aaxion_desk.feature.music.MusicImmersiveOverlay
+import com.codershubinc.aaxion_desk.feature.music.MusicMiniPlayerIsland
+import com.codershubinc.aaxion_desk.feature.music.MusicScreen
+import com.codershubinc.aaxion_desk.feature.music.MusicViewModel
+import com.codershubinc.aaxion_desk.feature.settings.SettingsScreen
+import com.codershubinc.aaxion_desk.feature.storage.SidebarDriveMountPopup
+import com.codershubinc.aaxion_desk.feature.storage.SidebarStorageDevices
+import com.codershubinc.aaxion_desk.feature.storage.StorageScreen
+import com.codershubinc.aaxion_desk.feature.viewer.DesktopVideoPlayerOverlay
+import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.util.TimeFormatHelper
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionCard
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionToast
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionTooltip
+import com.codershubinc.aaxion_desk.ui.designsystem.ActionSectionCard
+import com.codershubinc.aaxion_desk.ui.designsystem.GlassPillIconButton
+import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
+import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
+import com.codershubinc.aaxion_desk.ui.designsystem.ToastKind
+import com.codershubinc.aaxion_desk.ui.designsystem.components.AaxionBrandIcon
+import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.theme.AaxionBg
+import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
+import com.codershubinc.aaxion_desk.ui.theme.AaxionDeskTheme
+import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
+import com.codershubinc.aaxion_desk.ui.theme.AccentAmber
+import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCard
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_desk.ui.theme.GlassBrushes
+import com.codershubinc.aaxion_desk.ui.theme.GlassHairline
+import com.codershubinc.aaxion_desk.ui.theme.GlassSurfaceTint
+import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_desk.ui.theme.ModernSans
+import com.codershubinc.aaxion_desk.ui.theme.MonoSmall
+import com.codershubinc.aaxion_desk.ui.theme.Surface1
+import com.codershubinc.aaxion_desk.ui.theme.Surface2
+import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
+import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
+import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
+import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.map
+import kotlin.math.roundToInt
+import org.jetbrains.skia.Image as SkiaImage
+
+private enum class DesktopNavTab(
+    val label: String,
+    val icon: ImageVector,
+    val shortcutHint: String,
+    val isSystemGroup: Boolean = false
+) {
+    HOME("Home", Icons.Default.Home, "Ctrl+1"),
+    DRIVE("My Drive", Icons.Default.Folder, "Ctrl+2"),
+    MUSIC("Music", Icons.Default.LibraryMusic, "Ctrl+3"),
+    MEDIA_HUB("Watch Library", Icons.Default.Movie, "Ctrl+4"),
+    STORAGE("Storage & Hub", Icons.Default.Storage, "Ctrl+5", isSystemGroup = true),
+    SETTINGS("Settings", Icons.Default.Settings, "Ctrl+6", isSystemGroup = true)
+}
+
+private fun loadAppWindowIcon(): Painter? = runCatching {
+    val stream = Thread.currentThread().contextClassLoader
+        ?.getResourceAsStream("icons/aaxion-icon.png")
+        ?: return@runCatching null
+    val bytes = stream.use { it.readBytes() }
+    BitmapPainter(SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap())
+}.getOrNull()
+
+fun main() = application {
+    val windowState = rememberWindowState(
+        size = DpSize(1280.dp, 820.dp),
+        position = WindowPosition(Alignment.Center)
+    )
+
+    val appScope = rememberCoroutineScope()
+    val preferencesStore = remember { PreferencesStore() }
+    val tokenManager = remember { TokenManager() }
+    val authRepository = remember {
+        AuthRepository(tokenManager = tokenManager, preferencesStore = preferencesStore).apply {
+            installHttpAuthHooks()
+        }
+    }
+    val serverPingHelper = remember { ServerPingHelper() }
+    val serverDiscovery = remember { JmDnsServerDiscovery() }
+    val authViewModel = remember {
+        AuthViewModel(
+            scope = appScope,
+            authRepository = authRepository,
+            preferencesStore = preferencesStore,
+            tokenManager = tokenManager,
+            pingHelper = serverPingHelper,
+            serverDiscovery = serverDiscovery
+        )
+    }
+
+    val mediaDirectoryManager = remember { MediaDirectoryManager(preferencesStore) }
+    val omdbCacheDb = remember { OmdbMetadataCacheDb() }
+    val videoCacheDb = remember { VideoMetadataCacheDb() }
+    val posterCache = remember { PosterCacheManager() }
+    val omdbClient = remember { OmdbClient(preferencesStore, omdbCacheDb) }
+    val watchLibraryManager = remember { WatchLibraryManager(preferencesStore) }
+    val recentPlaybackManager = remember { RecentPlaybackManager(videoDb = videoCacheDb, omdbDb = omdbCacheDb) }
+    val uploadRepository = remember { UploadRepository() }
+    val uploadManager = remember { UploadManager(tokenManager, uploadRepository, appScope) }
+    val mediaSessionManager = remember { DesktopMediaSessionManager() }
+    val mediaEngine = remember { AaxionMediaEngine() }
+    val musicController = remember {
+        MusicPlayerController(
+            mediaEngine = mediaEngine,
+            recentPlaybackManager = recentPlaybackManager,
+            mediaSessionManager = mediaSessionManager,
+            scope = appScope
+        )
+    }
+    val videoController = remember {
+        VideoPlayerController(
+            mediaEngine = mediaEngine,
+            videoDb = videoCacheDb,
+            watchLibraryManager = watchLibraryManager,
+            omdbClient = omdbClient,
+            recentPlaybackManager = recentPlaybackManager,
+            tokenManager = tokenManager,
+            mediaSessionManager = mediaSessionManager,
+            scope = appScope
+        )
+    }
+
+    val driveViewModel = remember {
+        DriveViewModel(
+            scope = appScope,
+            tokenManager = tokenManager,
+            preferencesStore = preferencesStore,
+            mediaDirectoryManager = mediaDirectoryManager,
+            omdbCacheDb = omdbCacheDb,
+            omdbClient = omdbClient,
+            uploadManager = uploadManager
+        )
+    }
+    val musicViewModel = remember { MusicViewModel(appScope, tokenManager) }
+    val mediaHubViewModel = remember { MediaHubViewModel(appScope, watchLibraryManager) }
+
+    DisposableEffect(authRepository, mediaEngine, mediaSessionManager) {
+        val refreshJob = authRepository.startProactiveRefreshLoop(appScope)
+        onDispose {
+            refreshJob.cancel()
+            videoController.closePlayer()
+            musicController.stop()
+            mediaEngine.release()
+            mediaSessionManager.release()
+        }
+    }
+
+    val prefs by preferencesStore.preferences.collectAsState()
+    val session by tokenManager.session.collectAsState()
+    val pingTrigger = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    var pingStatus by remember { mutableStateOf<ServerPingStatus?>(null) }
+
+    LaunchedEffect(session?.serverUri) {
+        val serverUriFlow = tokenManager.session.map { it?.serverUri }
+        serverPingHelper.observePing(
+            serverUriFlow = serverUriFlow,
+            intervalMs = AppConstants.DEFAULT_PING_INTERVAL_MS,
+            manualRefreshTrigger = pingTrigger
+        ).collect { status ->
+            pingStatus = status
+        }
+    }
+
+    val isPlayerOpen by videoController.isPlayerOpen.collectAsState()
+    val musicState by musicController.uiState.collectAsState()
+    val isAudioSessionActive = !isPlayerOpen && musicState.isActive && musicState.title.isNotBlank()
+    var isMusicImmersiveOpen by remember { mutableStateOf(false) }
+    var isMusicImmersiveQueueOpen by remember { mutableStateOf(true) }
+    var musicQueueSearchFocused by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(DesktopNavTab.HOME) }
+    var lastNonMusicTab by remember { mutableStateOf(DesktopNavTab.HOME) }
+    fun selectTab(tab: DesktopNavTab) {
+        if (tab != DesktopNavTab.MUSIC) {
+            lastNonMusicTab = tab
+        }
+        activeTab = tab
+    }
+    val driveSearchFocusRequester = remember { FocusRequester() }
+    var driveSearchFocused by remember { mutableStateOf(false) }
+    var drivePathFocused by remember { mutableStateOf(false) }
+    var musicTypingFocused by remember { mutableStateOf(false) }
+    var driveHasOpenOverlay by remember { mutableStateOf(false) }
+    var driveOpenSelectedTrigger by remember { mutableStateOf(0) }
+    var driveEditPathTrigger by remember { mutableStateOf(0) }
+    var clearFocusAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    var preFullscreenPlacement by remember { mutableStateOf(WindowPlacement.Floating) }
+    var isAppFullscreenLocked by remember { mutableStateOf(false) }
+    var restoreMaximizedPending by remember { mutableStateOf(false) }
+
+    fun enterFullscreen(lockForApp: Boolean) {
+        if (windowState.placement != WindowPlacement.Fullscreen) {
+            preFullscreenPlacement = windowState.placement
+            windowState.placement = WindowPlacement.Fullscreen
+        }
+        if (lockForApp) {
+            isAppFullscreenLocked = true
+        }
+    }
+
+    fun exitFullscreen() {
+        isAppFullscreenLocked = false
+        if (windowState.placement != WindowPlacement.Fullscreen) return
+        val restoreTarget = preFullscreenPlacement
+        if (restoreTarget == WindowPlacement.Maximized) {
+            // ComposeWindow.setPlacement(Maximized) does not call setFullscreen(false),
+            // so step through Floating first to exit native fullscreen cleanly.
+            windowState.placement = WindowPlacement.Floating
+            restoreMaximizedPending = true
+        } else {
+            windowState.placement = restoreTarget
+        }
+    }
+
+    fun toggleFullscreen(fromF11: Boolean = false) {
+        if (windowState.placement == WindowPlacement.Fullscreen) {
+            exitFullscreen()
+        } else {
+            enterFullscreen(lockForApp = fromF11)
+        }
+    }
+
+    LaunchedEffect(restoreMaximizedPending) {
+        if (restoreMaximizedPending) {
+            delay(50L)
+            windowState.placement = WindowPlacement.Maximized
+            restoreMaximizedPending = false
+        }
+    }
+
+    LaunchedEffect(isPlayerOpen, isMusicImmersiveOpen, isAudioSessionActive) {
+        if (!isAudioSessionActive && isMusicImmersiveOpen) {
+            isMusicImmersiveOpen = false
+        }
+        if (!isMusicImmersiveOpen) {
+            musicQueueSearchFocused = false
+        }
+        if (!isPlayerOpen && !isMusicImmersiveOpen && !isAppFullscreenLocked &&
+            windowState.placement == WindowPlacement.Fullscreen
+        ) {
+            exitFullscreen()
+        }
+    }
+
+    val appWindowIcon = remember { loadAppWindowIcon() }
+
+    Window(
+        onCloseRequest = {
+            videoController.closePlayer()
+            musicController.stop()
+            mediaEngine.release()
+            mediaSessionManager.release()
+            exitApplication()
+        },
+        state = windowState,
+        icon = appWindowIcon,
+        title = "${AppConstants.APP_NAME} — v${AppConstants.VERSION_NAME} (${AppConstants.VERSION_CODENAME})",
+        onPreviewKeyEvent = { keyEvent ->
+            if (keyEvent.type != KeyEventType.KeyDown) {
+                false
+            } else if (keyEvent.key == Key.F11 && !keyEvent.isCtrlPressed && !keyEvent.isAltPressed && !keyEvent.isMetaPressed) {
+                toggleFullscreen(fromF11 = true)
+                true
+            } else if (isPlayerOpen) {
+                when (keyEvent.key) {
+                    Key.Escape -> {
+                        if (windowState.placement == WindowPlacement.Fullscreen) {
+                            exitFullscreen()
+                        } else {
+                            videoController.closePlayer()
+                        }
+                        true
+                    }
+                    Key.Spacebar -> {
+                        videoController.togglePlayPause()
+                        true
+                    }
+                    Key.DirectionLeft -> {
+                        videoController.seekBy(-10_000L)
+                        true
+                    }
+                    Key.DirectionRight -> {
+                        videoController.seekBy(10_000L)
+                        true
+                    }
+                    Key.DirectionUp -> {
+                        videoController.setVolume(videoController.uiState.value.volumePercent + 5)
+                        true
+                    }
+                    Key.DirectionDown -> {
+                        videoController.setVolume(videoController.uiState.value.volumePercent - 5)
+                        true
+                    }
+                    Key.M -> {
+                        videoController.toggleMute()
+                        true
+                    }
+                    Key.F -> {
+                        toggleFullscreen(fromF11 = false)
+                        true
+                    }
+                    else -> false
+                }
+            } else if (isMusicImmersiveOpen && !isPlayerOpen && musicController.uiState.value.let { it.isActive && it.title.isNotBlank() }) {
+                if (musicQueueSearchFocused) {
+                    false
+                } else if (keyEvent.isCtrlPressed || keyEvent.isAltPressed || keyEvent.isMetaPressed) {
+                    false
+                } else {
+                    when (keyEvent.key) {
+                        Key.Escape -> {
+                            if (windowState.placement == WindowPlacement.Fullscreen) {
+                                exitFullscreen()
+                            } else {
+                                isMusicImmersiveOpen = false
+                            }
+                            true
+                        }
+                        Key.I -> {
+                            isMusicImmersiveOpen = false
+                            true
+                        }
+                        Key.Spacebar -> {
+                            musicController.togglePlayPause()
+                            true
+                        }
+                        Key.DirectionLeft -> {
+                            musicController.seekBy(-10_000L)
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            musicController.seekBy(10_000L)
+                            true
+                        }
+                        Key.DirectionUp -> {
+                            musicController.setVolume(musicController.uiState.value.volumePercent + 5)
+                            true
+                        }
+                        Key.DirectionDown -> {
+                            musicController.setVolume(musicController.uiState.value.volumePercent - 5)
+                            true
+                        }
+                        Key.N -> {
+                            musicController.playNext()
+                            true
+                        }
+                        Key.P -> {
+                            musicController.playPrevious()
+                            true
+                        }
+                        Key.S -> {
+                            musicController.toggleShuffle()
+                            true
+                        }
+                        Key.R -> {
+                            musicController.toggleRepeat()
+                            true
+                        }
+                        Key.Q -> {
+                            isMusicImmersiveQueueOpen = !isMusicImmersiveQueueOpen
+                            true
+                        }
+                        Key.M -> {
+                            musicController.toggleMute()
+                            true
+                        }
+                        Key.F -> {
+                            toggleFullscreen(fromF11 = false)
+                            true
+                        }
+                        else -> false
+                    }
+                }
+            } else if (session != null && !driveHasOpenOverlay) {
+                val modCtrlOrMeta = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
+                if (isAudioSessionActive && (
+                        (modCtrlOrMeta && keyEvent.key == Key.I) ||
+                            (!modCtrlOrMeta && !keyEvent.isAltPressed && keyEvent.key == Key.I &&
+                                !driveSearchFocused && !drivePathFocused && !musicTypingFocused &&
+                                activeTab != DesktopNavTab.SETTINGS)
+                        )
+                ) {
+                    isMusicImmersiveOpen = true
+                    return@Window true
+                }
+                if (modCtrlOrMeta) {
+                    val tabTarget = when (keyEvent.key) {
+                        Key.One -> DesktopNavTab.HOME
+                        Key.Two -> DesktopNavTab.DRIVE
+                        Key.Three -> DesktopNavTab.MUSIC
+                        Key.Four -> if (watchLibraryManager.isConfigured()) DesktopNavTab.MEDIA_HUB else null
+                        Key.Five -> DesktopNavTab.STORAGE
+                        Key.Six -> DesktopNavTab.SETTINGS
+                        else -> null
+                    }
+                    if (tabTarget != null) {
+                        selectTab(tabTarget)
+                        return@Window true
+                    }
+                }
+                if (activeTab == DesktopNavTab.MUSIC && !musicTypingFocused && !modCtrlOrMeta && !keyEvent.isAltPressed) {
+                    val handledMusicKey = when {
+                        isAudioSessionActive && keyEvent.key == Key.Spacebar -> {
+                            musicController.togglePlayPause()
+                            true
+                        }
+                        isAudioSessionActive && keyEvent.key == Key.DirectionLeft -> {
+                            musicController.seekBy(-10_000L)
+                            true
+                        }
+                        isAudioSessionActive && keyEvent.key == Key.DirectionRight -> {
+                            musicController.seekBy(10_000L)
+                            true
+                        }
+                        isAudioSessionActive && keyEvent.key == Key.N -> {
+                            musicController.playNext()
+                            true
+                        }
+                        isAudioSessionActive && keyEvent.key == Key.P -> {
+                            musicController.playPrevious()
+                            true
+                        }
+                        keyEvent.key == Key.S -> {
+                            musicController.toggleShuffle()
+                            true
+                        }
+                        keyEvent.key == Key.R -> {
+                            musicController.toggleRepeat()
+                            true
+                        }
+                        isAudioSessionActive && keyEvent.key == Key.M -> {
+                            musicController.toggleMute()
+                            true
+                        }
+                        else -> false
+                    }
+                    if (handledMusicKey) return@Window true
+                }
+                if (activeTab != DesktopNavTab.DRIVE) {
+                    false
+                } else {
+                    val driveTypingFocused = driveSearchFocused || drivePathFocused
+                    when {
+                        keyEvent.key == Key.Backspace && !driveTypingFocused -> {
+                            driveViewModel.navigateBack()
+                        }
+                        keyEvent.isAltPressed && keyEvent.key == Key.DirectionLeft -> {
+                            driveViewModel.navigateBack()
+                        }
+                        keyEvent.isAltPressed && keyEvent.key == Key.DirectionRight -> {
+                            driveViewModel.navigateForward()
+                        }
+                        keyEvent.isAltPressed && keyEvent.key == Key.DirectionUp -> {
+                            driveViewModel.navigateUp()
+                        }
+                        !driveTypingFocused && !keyEvent.isAltPressed && !modCtrlOrMeta &&
+                            keyEvent.key in setOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown) -> {
+                            val extend = keyEvent.isShiftPressed
+                            when (keyEvent.key) {
+                                Key.DirectionLeft -> driveViewModel.moveSelectionByArrow(deltaX = -1, deltaY = 0, extendSelection = extend)
+                                Key.DirectionRight -> driveViewModel.moveSelectionByArrow(deltaX = 1, deltaY = 0, extendSelection = extend)
+                                Key.DirectionUp -> driveViewModel.moveSelectionByArrow(deltaX = 0, deltaY = -1, extendSelection = extend)
+                                Key.DirectionDown -> driveViewModel.moveSelectionByArrow(deltaX = 0, deltaY = 1, extendSelection = extend)
+                                else -> false
+                            }
+                        }
+                        modCtrlOrMeta && keyEvent.key == Key.A && !driveTypingFocused -> {
+                            driveViewModel.selectAllFiltered()
+                            true
+                        }
+                        (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) &&
+                            !driveTypingFocused &&
+                            driveViewModel.uiState.value.selectedPaths.size == 1 &&
+                            !driveViewModel.uiState.value.isMultiSelectActive -> {
+                            driveOpenSelectedTrigger++
+                            true
+                        }
+                        modCtrlOrMeta && keyEvent.key == Key.F -> {
+                            runCatching { driveSearchFocusRequester.requestFocus() }
+                            true
+                        }
+                        modCtrlOrMeta && keyEvent.key == Key.G -> {
+                            driveEditPathTrigger++
+                            true
+                        }
+                        (modCtrlOrMeta && keyEvent.key == Key.R) || keyEvent.key == Key.F5 -> {
+                            driveViewModel.refresh()
+                            true
+                        }
+                        keyEvent.key == Key.Escape && driveSearchFocused -> {
+                            clearFocusAction?.invoke()
+                            true
+                        }
+                        keyEvent.key == Key.Escape && !drivePathFocused &&
+                            (driveViewModel.uiState.value.isMultiSelectActive || driveViewModel.uiState.value.selectedPaths.isNotEmpty()) -> {
+                            driveViewModel.clearSelection()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+            } else {
+                false
+            }
+        }
+    ) {
+        AaxionDeskTheme(
+            accentTheme = prefs.accentTheme,
+            iconPackTheme = prefs.iconPackTheme
+        ) {
+            LaunchedEffect(window) {
+                window.minimumSize = Dimension(980, 660)
+                val raiseWindow: () -> Unit = {
+                    refocusComposeCanvas(window, bringToFront = true)
+                }
+                videoController.onRaiseWindow = raiseWindow
+                musicController.onRaiseWindow = raiseWindow
+            }
+            LaunchedEffect(isMusicImmersiveOpen, isPlayerOpen, windowState.placement, restoreMaximizedPending) {
+                if (restoreMaximizedPending) return@LaunchedEffect
+                // X11 / Wayland fullscreen transitions complete asynchronously; re-anchor AWT focus onto Compose Canvas.
+                for (waitMs in longArrayOf(60L, 180L, 360L)) {
+                    delay(waitMs)
+                    if (window.isActive && KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner !is java.awt.Canvas) {
+                        refocusComposeCanvas(window, bringToFront = false)
+                    }
+                }
+            }
+            val mouseNavEnabled by rememberUpdatedState(
+                session != null && activeTab == DesktopNavTab.DRIVE && !isPlayerOpen && !driveHasOpenOverlay && !isMusicImmersiveOpen
+            )
+            val awtFullscreenHotkeyAllowed by rememberUpdatedState(
+                isPlayerOpen || (isMusicImmersiveOpen && !musicQueueSearchFocused)
+            )
+            val currentToggleFullscreen by rememberUpdatedState<(Boolean) -> Unit> { fromF11 ->
+                toggleFullscreen(fromF11 = fromF11)
+            }
+            DisposableEffect(window) {
+                val windowFocusListener = object : WindowFocusListener {
+                    override fun windowGainedFocus(e: WindowEvent?) {
+                        if (KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner !is java.awt.Canvas) {
+                            refocusComposeCanvas(window, bringToFront = false)
+                        }
+                    }
+
+                    override fun windowLostFocus(e: WindowEvent?) = Unit
+                }
+                val resizeListener = object : ComponentAdapter() {
+                    override fun componentResized(e: ComponentEvent?) {
+                        if (window.isActive && KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner !is java.awt.Canvas) {
+                            refocusComposeCanvas(window, bringToFront = false)
+                        }
+                    }
+                }
+                window.addWindowFocusListener(windowFocusListener)
+                window.addComponentListener(resizeListener)
+
+                // Capture mouse Back/Forward buttons and recover AWT key events if fullscreen temporarily steals Canvas focus.
+                val listener = AWTEventListener { awtEvent ->
+                    when (awtEvent) {
+                        is MouseEvent -> {
+                            if (awtEvent.id != MouseEvent.MOUSE_PRESSED || !mouseNavEnabled) return@AWTEventListener
+                            val sourceWindow = (awtEvent.source as? java.awt.Window)
+                                ?: (awtEvent.source as? Component)?.let { SwingUtilities.getWindowAncestor(it) }
+                            if (sourceWindow !== window) return@AWTEventListener
+
+                            when (awtEvent.button) {
+                                4, 6, 8 -> {
+                                    if (driveViewModel.navigateBack()) {
+                                        awtEvent.consume()
+                                    }
+                                }
+                                5, 7, 9 -> {
+                                    if (driveViewModel.navigateForward()) {
+                                        awtEvent.consume()
+                                    }
+                                }
+                            }
+                        }
+                        is AwtKeyEvent -> {
+                            if (awtEvent.id != AwtKeyEvent.KEY_PRESSED) return@AWTEventListener
+                            if (awtEvent.source is java.awt.Canvas) return@AWTEventListener
+                            val sourceWindow = (awtEvent.source as? java.awt.Window)
+                                ?: (awtEvent.source as? Component)?.let { SwingUtilities.getWindowAncestor(it) }
+                            if (sourceWindow !== window) return@AWTEventListener
+
+                            refocusComposeCanvas(window, bringToFront = false)
+                            val noModifiers = (awtEvent.modifiersEx and
+                                (AwtKeyEvent.CTRL_DOWN_MASK or AwtKeyEvent.ALT_DOWN_MASK or AwtKeyEvent.META_DOWN_MASK)) == 0
+                            if (noModifiers && awtEvent.keyCode == AwtKeyEvent.VK_F11) {
+                                SwingUtilities.invokeLater { currentToggleFullscreen(true) }
+                                awtEvent.consume()
+                            } else if (noModifiers && awtEvent.keyCode == AwtKeyEvent.VK_F && awtFullscreenHotkeyAllowed) {
+                                SwingUtilities.invokeLater { currentToggleFullscreen(false) }
+                                awtEvent.consume()
+                            }
+                        }
+                    }
+                }
+                Toolkit.getDefaultToolkit().addAWTEventListener(
+                    listener,
+                    AWTEvent.MOUSE_EVENT_MASK or AWTEvent.KEY_EVENT_MASK
+                )
+                onDispose {
+                    window.removeWindowFocusListener(windowFocusListener)
+                    window.removeComponentListener(resizeListener)
+                    Toolkit.getDefaultToolkit().removeAWTEventListener(listener)
+                }
+            }
+            val focusManager = LocalFocusManager.current
+            LaunchedEffect(focusManager) {
+                clearFocusAction = { focusManager.clearFocus() }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(AaxionBg)
+            ) {
+                val activeSession = session
+                if (activeSession == null) {
+                    LoginScreen(viewModel = authViewModel)
+                } else {
+                    AaxionDesktopShell(
+                        session = activeSession,
+                        activeTab = activeTab,
+                        lastNonMusicTab = lastNonMusicTab,
+                        onSelectTab = ::selectTab,
+                        pingStatus = pingStatus,
+                        preferencesStore = preferencesStore,
+                        driveViewModel = driveViewModel,
+                        musicViewModel = musicViewModel,
+                        mediaHubViewModel = mediaHubViewModel,
+                        videoCacheDb = videoCacheDb,
+                        watchLibraryManager = watchLibraryManager,
+                        recentPlaybackManager = recentPlaybackManager,
+                        posterCache = posterCache,
+                        uploadManager = uploadManager,
+                        videoController = videoController,
+                        musicController = musicController,
+                        driveSearchFocusRequester = driveSearchFocusRequester,
+                        driveOpenSelectedTrigger = driveOpenSelectedTrigger,
+                        driveEditPathTrigger = driveEditPathTrigger,
+                        driveHasOpenOverlay = driveHasOpenOverlay,
+                        onDriveSearchFocusChanged = { driveSearchFocused = it },
+                        onDrivePathEditFocusChanged = { drivePathFocused = it },
+                        onMusicTypingFocusChanged = { musicTypingFocused = it },
+                        isMusicImmersiveOpen = isMusicImmersiveOpen,
+                        onOpenImmersiveMusic = { isMusicImmersiveOpen = true },
+                        onDriveOverlayOpenChanged = { driveHasOpenOverlay = it },
+                        onSelectAccent = { preferencesStore.setAccentTheme(it) },
+                        onRefreshPing = {
+                            pingStatus = null
+                            pingTrigger.tryEmit(Unit)
+                        },
+                        onLogout = {
+                            videoController.closePlayer()
+                            musicController.stop()
+                            driveViewModel.reset()
+                            musicViewModel.reset()
+                            mediaHubViewModel.reset()
+                            authViewModel.logout()
+                        }
+                    )
+                }
+
+                if (isPlayerOpen) {
+                    val activeFileUrl by videoController.currentStreamUrl.collectAsState()
+                    DesktopVideoPlayerOverlay(
+                        controller = videoController,
+                        streamUrl = activeFileUrl,
+                        isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
+                        onToggleFullscreen = { toggleFullscreen(fromF11 = false) }
+                    )
+                }
+
+                val immersiveScrimAlpha by animateFloatAsState(
+                    targetValue = if (isMusicImmersiveOpen && isAudioSessionActive) 0.78f else 0f,
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                )
+                if (immersiveScrimAlpha > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(AaxionBg.copy(alpha = immersiveScrimAlpha))
+                    )
+                }
+
+                val islandMorphCurve = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
+                AnimatedVisibility(
+                    visible = isMusicImmersiveOpen && isAudioSessionActive,
+                    enter = slideInVertically(
+                        animationSpec = tween(durationMillis = 420, easing = islandMorphCurve),
+                        initialOffsetY = { fullHeight -> (fullHeight * 0.24f).roundToInt() }
+                    ) + scaleIn(
+                        animationSpec = tween(durationMillis = 420, easing = islandMorphCurve),
+                        initialScale = 0.90f,
+                        transformOrigin = TransformOrigin(0.5f, 0.96f)
+                    ) + fadeIn(
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                    ),
+                    exit = slideOutVertically(
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                        targetOffsetY = { fullHeight -> (fullHeight * 0.20f).roundToInt() }
+                    ) + scaleOut(
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                        targetScale = 0.91f,
+                        transformOrigin = TransformOrigin(0.5f, 0.96f)
+                    ) + fadeOut(
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                    )
+                ) {
+                    MusicImmersiveOverlay(
+                        controller = musicController,
+                        isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
+                        showQueue = isMusicImmersiveQueueOpen,
+                        onToggleQueue = { isMusicImmersiveQueueOpen = !isMusicImmersiveQueueOpen },
+                        onToggleFullscreen = { toggleFullscreen(fromF11 = false) },
+                        onCollapse = { isMusicImmersiveOpen = false },
+                        onStop = {
+                            isMusicImmersiveOpen = false
+                            musicController.stop()
+                        },
+                        onQueueSearchFocusChanged = { musicQueueSearchFocused = it }
+                    )
+                }
+
+                val toast by AaxionToast.current.collectAsState()
+                toast?.let { msg ->
+                    val toastAccent = when (msg.kind) {
+                        ToastKind.SUCCESS -> AccentEmerald
+                        ToastKind.WARNING -> AccentAmber
+                        ToastKind.ERROR -> AaxionDanger
+                        ToastKind.INFO -> AaxionTheme.accent
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 22.dp)
+                            .clip(RoundedCornerShape(CornerRadiusPill))
+                            .background(SurfaceModalOled)
+                            .border(1.dp, toastAccent.copy(alpha = 0.55f), RoundedCornerShape(CornerRadiusPill))
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Text(msg.text, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AaxionDesktopShell(
+    session: AuthSession,
+    activeTab: DesktopNavTab,
+    lastNonMusicTab: DesktopNavTab,
+    onSelectTab: (DesktopNavTab) -> Unit,
+    pingStatus: ServerPingStatus?,
+    preferencesStore: PreferencesStore,
+    driveViewModel: DriveViewModel,
+    musicViewModel: MusicViewModel,
+    mediaHubViewModel: MediaHubViewModel,
+    videoCacheDb: VideoMetadataCacheDb,
+    watchLibraryManager: WatchLibraryManager,
+    recentPlaybackManager: RecentPlaybackManager,
+    posterCache: PosterCacheManager,
+    uploadManager: UploadManager,
+    videoController: VideoPlayerController,
+    musicController: MusicPlayerController,
+    driveSearchFocusRequester: FocusRequester,
+    driveOpenSelectedTrigger: Int,
+    driveEditPathTrigger: Int,
+    driveHasOpenOverlay: Boolean,
+    onDriveSearchFocusChanged: (Boolean) -> Unit,
+    onDrivePathEditFocusChanged: (Boolean) -> Unit,
+    onMusicTypingFocusChanged: (Boolean) -> Unit,
+    isMusicImmersiveOpen: Boolean,
+    onOpenImmersiveMusic: () -> Unit,
+    onDriveOverlayOpenChanged: (Boolean) -> Unit,
+    onSelectAccent: (AccentTheme) -> Unit,
+    onRefreshPing: () -> Unit,
+    onLogout: () -> Unit
+) {
+    val accent = AaxionTheme.accent
+    val prefs by preferencesStore.preferences.collectAsState()
+    val storageInfo by driveViewModel.storageInfo.collectAsState()
+    val isStorageLoading by driveViewModel.isStorageLoading.collectAsState()
+    val driveUiState by driveViewModel.uiState.collectAsState()
+    val isWatchLibraryAvailable = remember(prefs.watchLibraryApiKey, prefs.watchLibraryBaseUrl) {
+        watchLibraryManager.isConfigured()
+    }
+
+    val musicState by musicController.uiState.collectAsState()
+    val isVideoOpen by videoController.isPlayerOpen.collectAsState()
+    val isAudioBarVisible = !isVideoOpen && musicState.isActive && musicState.title.isNotBlank()
+
+    LaunchedEffect(session.serverUri) {
+        driveViewModel.ensureInitialized(session.serverUri)
+    }
+
+    var lastAutoPingRetryKey by remember { mutableStateOf("") }
+    LaunchedEffect(driveUiState.currentPath, driveUiState.files.isNotEmpty(), storageInfo != null, pingStatus?.isReachable) {
+        val retryKey = "${session.serverUri}|${driveUiState.currentPath}|${driveUiState.files.isNotEmpty()}|${storageInfo != null}"
+        if (pingStatus?.isReachable == false &&
+            (driveUiState.files.isNotEmpty() || storageInfo != null) &&
+            lastAutoPingRetryKey != retryKey
+        ) {
+            lastAutoPingRetryKey = retryKey
+            onRefreshPing()
+        }
+    }
+
+    val isLan = remember(session.serverUri) { NetworkRouting.isLocalConnection(session.serverUri) }
+    val isStandaloneMusicMode = activeTab == DesktopNavTab.MUSIC
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AaxionBg)
+            .padding(12.dp)
+    ) {
+        // Docked Desktop Sidebar (gently collapses when entering Standalone Music Mode)
+        AnimatedVisibility(
+            visible = !isStandaloneMusicMode,
+            enter = expandHorizontally(
+                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+                expandFrom = Alignment.Start
+            ) + fadeIn(
+                animationSpec = tween(durationMillis = 320, delayMillis = 40, easing = FastOutSlowInEasing)
+            ),
+            exit = shrinkHorizontally(
+                animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+                shrinkTowards = Alignment.Start
+            ) + fadeOut(
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+            )
+        ) {
+            Row(modifier = Modifier.fillMaxHeight()) {
+                AaxionCard(
+                    modifier = Modifier
+                        .width(268.dp)
+                        .fillMaxHeight(),
+                    accent = accent
+                ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AaxionBrandIcon(size = 36.dp, accent = accent)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(AppConstants.APP_NAME, color = TextPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                        Text("v${AppConstants.VERSION_NAME} • ${AppConstants.VERSION_CODENAME}", color = TextTertiary, fontSize = 10.sp, fontFamily = JetBrainsMono)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = "WORKSPACE",
+                    color = TextTertiary,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.9.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+
+                DesktopNavTab.entries.filter { !it.isSystemGroup }.forEach { tab ->
+                    if (tab == DesktopNavTab.MEDIA_HUB && !isWatchLibraryAvailable) return@forEach
+                    if (tab == DesktopNavTab.DRIVE) {
+                        var isTileHovered by remember { mutableStateOf(false) }
+                        var isPopupHovered by remember { mutableStateOf(false) }
+                        var showDrivesPopup by remember { mutableStateOf(false) }
+
+                        LaunchedEffect(isTileHovered, isPopupHovered) {
+                            if (isTileHovered || isPopupHovered) {
+                                delay(100L)
+                                showDrivesPopup = true
+                            } else {
+                                delay(140L)
+                                showDrivesPopup = false
+                            }
+                        }
+
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            SidebarNavItem(
+                                tab = tab,
+                                isSelected = activeTab == tab,
+                                accent = accent,
+                                showTooltip = false,
+                                onHoverChanged = { isTileHovered = it },
+                                onClick = {
+                                    showDrivesPopup = false
+                                    isTileHovered = false
+                                    onSelectTab(tab)
+                                }
+                            )
+                            SidebarDriveMountPopup(
+                                expanded = showDrivesPopup,
+                                storageInfo = storageInfo,
+                                isLoading = isStorageLoading,
+                                onHoverChanged = { isPopupHovered = it },
+                                onSelectMount = { mountPath ->
+                                    showDrivesPopup = false
+                                    isTileHovered = false
+                                    isPopupHovered = false
+                                    onSelectTab(DesktopNavTab.DRIVE)
+                                    driveViewModel.navigateTo(mountPath)
+                                },
+                                onDismissRequest = {
+                                    showDrivesPopup = false
+                                    isTileHovered = false
+                                    isPopupHovered = false
+                                }
+                            )
+                        }
+                    } else {
+                        SidebarNavItem(
+                            tab = tab,
+                            isSelected = activeTab == tab,
+                            accent = accent,
+                            onClick = { onSelectTab(tab) }
+                        )
+                    }
+                }
+
+                Text(
+                    text = "SYSTEM",
+                    color = TextTertiary,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.9.sp,
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 2.dp)
+                )
+
+                DesktopNavTab.entries.filter { it.isSystemGroup }.forEach { tab ->
+                    SidebarNavItem(
+                        tab = tab,
+                        isSelected = activeTab == tab,
+                        accent = accent,
+                        onClick = { onSelectTab(tab) }
+                    )
+                }
+
+                // Scrollable Storage Volumes Section
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    SidebarStorageDevices(
+                        storageInfo = storageInfo,
+                        isLoading = isStorageLoading,
+                        onRefresh = { driveViewModel.refreshStorage(session.serverUri) },
+                        onSelectMount = { mountPath ->
+                            onSelectTab(DesktopNavTab.DRIVE)
+                            driveViewModel.navigateTo(mountPath)
+                        },
+                        onStorageHeaderClick = { onSelectTab(DesktopNavTab.STORAGE) }
+                    )
+                }
+
+                SidebarUploadTile(uploadManager = uploadManager)
+
+                // Connection Status & Logout Card
+                ActionSectionCard {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            val (statusColor, statusText) = when {
+                                pingStatus == null -> AccentAmber to "Checking"
+                                pingStatus.isReachable -> AccentEmerald to "${pingStatus.latencyMs ?: 1} ms"
+                                else -> AaxionDanger to "Offline"
+                            }
+                            val statusTooltip = when {
+                                pingStatus == null -> "Pinging server..."
+                                pingStatus.isReachable -> "Online (${pingStatus.latencyMs ?: 1} ms) • Click refresh to re-ping"
+                                else -> "Offline (${pingStatus.errorMessage ?: "Unreachable"}) • Click refresh to retry"
+                            }
+                            AaxionTooltip(text = statusTooltip) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(statusColor))
+                                    Text(statusText, color = statusColor, style = MonoSmall)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(CornerRadiusSmall))
+                                            .background((if (isLan) AccentEmerald else accent).copy(alpha = 0.15f))
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isLan) "LAN" else "TUNNEL",
+                                            color = if (isLan) AccentEmerald else accent,
+                                            fontSize = 9.sp,
+                                            fontFamily = JetBrainsMono,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                            AaxionTooltip(text = "Refresh server status") {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Ping server",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(15.dp).clip(CircleShape).pointerHand().clickable(onClick = onRefreshPing)
+                                )
+                            }
+                        }
+
+                        if (pingStatus != null && !pingStatus.isReachable && !pingStatus.errorMessage.isNullOrBlank()) {
+                            Text(
+                                text = pingStatus.errorMessage.orEmpty(),
+                                color = AaxionDanger,
+                                fontSize = 10.sp,
+                                fontFamily = JetBrainsMono,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Text(session.serverUri, color = TextPrimary, style = MonoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            GlassTonalButton(
+                                text = "Sign Out",
+                                icon = Icons.AutoMirrored.Filled.Logout,
+                                onClick = onLogout,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+                Spacer(modifier = Modifier.width(12.dp))
+            }
+        }
+
+        // Main Live Content Pane
+        Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val paneTopColor by animateColorAsState(
+                targetValue = if (isStandaloneMusicMode) AaxionBg else Surface1,
+                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+            )
+            val paneShape = RoundedCornerShape(CornerRadiusCard)
+            val paneBorder = if (isStandaloneMusicMode) {
+                androidx.compose.ui.graphics.SolidColor(GlassHairline)
+            } else {
+                GlassBrushes.specularBorder(null)
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(paneShape)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(paneTopColor, AaxionBg)
+                        )
+                    )
+                    .border(1.dp, paneBorder, paneShape)
+                    .padding(if (isStandaloneMusicMode) 20.dp else 18.dp)
+            ) {
+                when (activeTab) {
+                        DesktopNavTab.HOME -> HomeScreen(
+                            serverUri = session.serverUri,
+                            token = session.accessToken,
+                            storageInfo = storageInfo,
+                            isStorageLoading = isStorageLoading,
+                            isServerOnline = pingStatus?.isReachable,
+                            serverLatencyMs = pingStatus?.latencyMs,
+                            serverPingError = pingStatus?.errorMessage,
+                            isWatchLibraryConfigured = isWatchLibraryAvailable,
+                            mediaDirectoryManager = driveViewModel.mediaDirectoryManager,
+                            recentPlaybackManager = recentPlaybackManager,
+                            omdbCacheDb = driveViewModel.omdbCacheDb,
+                            omdbClient = driveViewModel.omdbClient,
+                            videoCacheDb = videoCacheDb,
+                            posterCache = posterCache,
+                            videoController = videoController,
+                            musicController = musicController,
+                            onRefreshTelemetry = {
+                                onRefreshPing()
+                                driveViewModel.refreshStorage(session.serverUri)
+                            },
+                            onNavigateToDrive = { path ->
+                                onSelectTab(DesktopNavTab.DRIVE)
+                                if (!path.isNullOrBlank()) {
+                                    driveViewModel.navigateTo(path)
+                                }
+                            },
+                            onNavigateToMusic = { onSelectTab(DesktopNavTab.MUSIC) },
+                            onNavigateToStorage = { onSelectTab(DesktopNavTab.STORAGE) },
+                            onNavigateToMediaHub = { onSelectTab(DesktopNavTab.MEDIA_HUB) },
+                            onNavigateToSettings = { onSelectTab(DesktopNavTab.SETTINGS) }
+                        )
+                        DesktopNavTab.DRIVE -> DriveFilesView(
+                            viewModel = driveViewModel,
+                            serverUri = session.serverUri,
+                            token = session.accessToken,
+                            videoCacheDb = videoCacheDb,
+                            watchLibraryManager = watchLibraryManager,
+                            posterCache = posterCache,
+                            videoController = videoController,
+                            musicController = musicController,
+                            searchFocusRequester = driveSearchFocusRequester,
+                            openSelectedTrigger = driveOpenSelectedTrigger,
+                            editPathTrigger = driveEditPathTrigger,
+                            onSearchFocusChanged = onDriveSearchFocusChanged,
+                            onPathEditFocusChanged = onDrivePathEditFocusChanged,
+                            onOverlayOpenChanged = onDriveOverlayOpenChanged
+                        )
+                        DesktopNavTab.MUSIC -> MusicScreen(
+                            viewModel = musicViewModel,
+                            serverUri = session.serverUri,
+                            token = session.accessToken,
+                            activeRawPath = musicState.rawPath,
+                            isPlaying = musicState.isPlaying,
+                            musicState = musicState,
+                            onTypingFocusChanged = onMusicTypingFocusChanged,
+                            onPlayQueue = { tracks, startIndex, shuffle ->
+                                val queue = tracks.map { track ->
+                                    AudioQueueItem(
+                                        id = track.id,
+                                        title = track.displayTitle,
+                                        subtitle = "${track.displayArtist} • ${track.album.ifBlank { "Single" }}",
+                                        streamUrl = track.buildStreamUrl(session.serverUri, session.accessToken),
+                                        rawPath = track.filePath,
+                                        artworkUrl = track.buildArtworkUrl(session.serverUri, session.accessToken).takeIf { it.isNotBlank() },
+                                        durationMs = (track.duration * 1000).toLong(),
+                                        artist = track.displayArtist,
+                                        album = track.album.ifBlank { "Single" },
+                                        fileSize = track.size
+                                    )
+                                }
+                                musicController.playQueue(items = queue, startIndex = startIndex, shuffle = shuffle)
+                            },
+                            onSelectQueueIndex = { idx ->
+                                if (musicState.queue.isNotEmpty()) {
+                                    musicController.playQueue(
+                                        items = musicState.queue,
+                                        startIndex = idx,
+                                        shuffle = musicState.isShuffle,
+                                        allowInitialShuffle = false
+                                    )
+                                }
+                            },
+                            onExitMusicMode = { onSelectTab(lastNonMusicTab) },
+                            onToggleShuffle = { musicController.toggleShuffle() },
+                            onToggleRepeat = { musicController.toggleRepeat() },
+                            onOpenImmersive = onOpenImmersiveMusic
+                        )
+                        DesktopNavTab.MEDIA_HUB -> MediaHubScreen(
+                            viewModel = mediaHubViewModel,
+                            posterCache = posterCache,
+                            omdbCacheDb = driveViewModel.omdbCacheDb,
+                            videoCacheDb = videoCacheDb,
+                            videoController = videoController,
+                            serverUri = session.serverUri,
+                            token = session.accessToken,
+                            onOpenInDrive = { targetDir ->
+                                onSelectTab(DesktopNavTab.DRIVE)
+                                driveViewModel.navigateTo(targetDir)
+                            }
+                        )
+                        DesktopNavTab.STORAGE -> StorageScreen(
+                            storageInfo = storageInfo,
+                            isLoading = isStorageLoading,
+                            onRefresh = { driveViewModel.refreshStorage(session.serverUri) },
+                            onOpenMountInDrive = { mountPath ->
+                                onSelectTab(DesktopNavTab.DRIVE)
+                                driveViewModel.navigateTo(mountPath)
+                            }
+                        )
+                        DesktopNavTab.SETTINGS -> SettingsScreen(preferencesStore = preferencesStore)
+                }
+            }
+
+            val islandDockReveal by animateFloatAsState(
+                targetValue = if (isMusicImmersiveOpen) 0f else 1f,
+                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+            )
+            AnimatedVisibility(
+                visible = isAudioBarVisible,
+                enter = slideInVertically(
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                    initialOffsetY = { it / 2 }
+                ) + expandVertically(
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                    expandFrom = Alignment.Bottom
+                ) + fadeIn(animationSpec = tween(durationMillis = 220)),
+                exit = slideOutVertically(
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                    targetOffsetY = { it / 2 }
+                ) + shrinkVertically(
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                    shrinkTowards = Alignment.Bottom
+                ) + fadeOut(animationSpec = tween(durationMillis = 160))
+            ) {
+                MusicMiniPlayerIsland(
+                    musicState = musicState,
+                    controller = musicController,
+                    onOpenImmersive = onOpenImmersiveMusic,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = islandDockReveal
+                        translationY = -(1f - islandDockReveal) * 26.dp.toPx()
+                        val scale = 1f + (1f - islandDockReveal) * 0.03f
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SidebarNavItem(
+    tab: DesktopNavTab,
+    isSelected: Boolean,
+    accent: Color,
+    showTooltip: Boolean = true,
+    onHoverChanged: (Boolean) -> Unit = {},
+    onClick: () -> Unit
+) {
+    val hoverInteraction = remember { MutableInteractionSource() }
+    val isHovered by hoverInteraction.collectIsHoveredAsState()
+    val itemShape = RoundedCornerShape(CornerRadiusPill)
+
+    LaunchedEffect(isHovered) {
+        onHoverChanged(isHovered)
+    }
+
+    AaxionTooltip(text = if (showTooltip) "${tab.label} (${tab.shortcutHint})" else null) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(itemShape)
+                .hoverable(interactionSource = hoverInteraction)
+                .background(
+                    when {
+                        isSelected -> accent.copy(alpha = 0.16f)
+                        isHovered -> GlassSurfaceTint
+                        else -> Color.Transparent
+                    }
+                )
+                .border(
+                    width = if (isSelected) 1.dp else 0.dp,
+                    color = if (isSelected) accent.copy(alpha = 0.35f) else Color.Transparent,
+                    shape = itemShape
+                )
+                .pointerHand()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 11.dp, vertical = 8.dp)
+        ) {
+            Icon(
+                imageVector = tab.icon,
+                contentDescription = null,
+                tint = if (isSelected) accent else TextSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = tab.label,
+                color = if (isSelected) TextPrimary else TextSecondary,
+                fontSize = 13.sp,
+                fontFamily = ModernSans,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+            if (isHovered || isSelected) {
+                Text(
+                    text = tab.shortcutHint.removePrefix("Ctrl+"),
+                    color = if (isSelected) accent.copy(alpha = 0.85f) else TextTertiary,
+                    fontSize = 9.5.sp,
+                    fontFamily = JetBrainsMono
+                )
+            }
+        }
+    }
+}
+
+private fun findComposeCanvas(container: Container): Component? {
+    for (child in container.components) {
+        if (child is java.awt.Canvas) return child
+        if (child is Container) {
+            findComposeCanvas(child)?.let { return it }
+        }
+    }
+    return null
+}
+
+private fun refocusComposeCanvas(window: java.awt.Window, bringToFront: Boolean) {
+    SwingUtilities.invokeLater {
+        if (!window.isVisible) return@invokeLater
+        if (bringToFront) {
+            window.toFront()
+        }
+        window.requestFocus()
+        val canvas = (window as? Container)?.let(::findComposeCanvas)
+        if (canvas != null) {
+            canvas.requestFocusInWindow()
+        } else {
+            window.requestFocusInWindow()
+        }
+    }
+}
