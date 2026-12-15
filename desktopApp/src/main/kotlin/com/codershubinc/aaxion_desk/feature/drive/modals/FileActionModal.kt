@@ -69,6 +69,7 @@ fun FileActionModal(
     onPlayVideo: (resume: Boolean) -> Unit,
     onPlayAudio: () -> Unit,
     onOpen: () -> Unit,
+    onShareFile: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val streamUrl = remember(baseUrl, file.rawPath, token) { file.buildStreamUrl(baseUrl, token) }
@@ -193,6 +194,7 @@ fun FileActionModal(
                                 file = file,
                                 streamUrl = streamUrl,
                                 downloadUrl = downloadUrl,
+                                onShareFile = onShareFile,
                                 onDismiss = onDismiss
                             )
                         }

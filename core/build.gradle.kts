@@ -17,6 +17,7 @@ dependencies {
     implementation(libs.sqlite.jdbc)
     implementation(libs.dbus.java.core)
     implementation(libs.dbus.java.transport.unix)
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
 }

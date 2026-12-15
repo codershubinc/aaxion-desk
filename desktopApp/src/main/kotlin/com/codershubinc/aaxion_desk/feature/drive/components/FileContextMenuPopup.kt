@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
@@ -103,7 +104,8 @@ fun FileContextMenuPopup(
     onCopyStreamUrl: () -> Unit,
     onCopyPath: () -> Unit,
     onSetDirectoryType: (DirectoryMediaType) -> Unit,
-    onOpenDetailsModal: () -> Unit
+    onOpenDetailsModal: () -> Unit,
+    onShareFile: (() -> Unit)? = null
 ) {
     val accent = AaxionTheme.accent
     val metaText = remember(file.rawPath, file.isDir, file.size) {
@@ -321,6 +323,14 @@ fun FileContextMenuPopup(
                 tint = TextSlateLight,
                 onClick = { onDismissRequest(); onDownload() }
             )
+            if (onShareFile != null) {
+                ContextMenuRow(
+                    icon = Icons.Default.Share,
+                    label = "Share File (Link & QR)...",
+                    tint = accent,
+                    onClick = { onDismissRequest(); onShareFile() }
+                )
+            }
             ContextMenuRow(
                 icon = Icons.Default.ContentCopy,
                 label = "Copy Stream URL",

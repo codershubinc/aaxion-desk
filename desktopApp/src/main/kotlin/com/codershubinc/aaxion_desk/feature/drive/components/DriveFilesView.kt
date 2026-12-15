@@ -71,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.data.PosterCacheManager
+import com.codershubinc.aaxion_desk.core.data.PreferencesStore
 import com.codershubinc.aaxion_desk.core.data.VideoMetadataCacheDb
 import com.codershubinc.aaxion_desk.core.external.watchlibrary.WatchLibraryManager
 import com.codershubinc.aaxion_desk.core.media.DirectoryMediaType
@@ -79,6 +80,7 @@ import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerController
 import com.codershubinc.aaxion_desk.core.media.video.VideoPlayerController
 import com.codershubinc.aaxion_desk.core.model.FileItem
+import com.codershubinc.aaxion_desk.core.network.NetworkGlobalState
 import com.codershubinc.aaxion_desk.core.network.buildDownloadUrl
 import com.codershubinc.aaxion_desk.core.network.buildStreamUrl
 import com.codershubinc.aaxion_desk.core.util.download.DesktopDownloadManager
@@ -87,6 +89,7 @@ import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
 import com.codershubinc.aaxion_desk.feature.drive.DriveViewModel
 import com.codershubinc.aaxion_desk.feature.drive.modals.CreateFolderModal
 import com.codershubinc.aaxion_desk.feature.drive.modals.FileActionModal
+import com.codershubinc.aaxion_desk.feature.drive.modals.FileShareModal
 import com.codershubinc.aaxion_desk.feature.viewer.CodeAndTextViewerModal
 import com.codershubinc.aaxion_desk.feature.viewer.ImageViewerModal
 import com.codershubinc.aaxion_desk.ui.designsystem.AaxionToast
@@ -116,6 +119,9 @@ fun DriveFilesView(
     posterCache: PosterCacheManager,
     videoController: VideoPlayerController,
     musicController: MusicPlayerController,
+    networkState: NetworkGlobalState = NetworkGlobalState(),
+    preferencesStore: PreferencesStore? = null,
+    onSaveTunnelUri: (String) -> Unit = { raw -> preferencesStore?.setTunnelServerUri(raw) },
     searchFocusRequester: FocusRequester = remember { FocusRequester() },
     openSelectedTrigger: Int = 0,
     editPathTrigger: Int = 0,
@@ -130,6 +136,7 @@ fun DriveFilesView(
 
     var showCreateFolder by remember { mutableStateOf(false) }
     var actionModalFile by remember { mutableStateOf<FileItem?>(null) }
+    var shareModalFile by remember { mutableStateOf<FileItem?>(null) }
     var contextMenuFilePath by remember { mutableStateOf<String?>(null) }
     var viewingCodeFile by remember { mutableStateOf<FileItem?>(null) }
     var viewingImageFile by remember { mutableStateOf<FileItem?>(null) }
@@ -139,6 +146,7 @@ fun DriveFilesView(
 
     val hasOpenOverlay = showCreateFolder ||
         actionModalFile != null ||
+        shareModalFile != null ||
         contextMenuFilePath != null ||
         viewingCodeFile != null ||
         viewingImageFile != null
@@ -296,7 +304,8 @@ fun DriveFilesView(
                 }
                 AaxionToast.success("Marked as $label")
             },
-            onOpenDetailsModal = { actionModalFile = file }
+            onOpenDetailsModal = { actionModalFile = file },
+            onShareFile = if (!file.isDir) { { shareModalFile = file } } else null
         )
     }
 
@@ -705,7 +714,24 @@ fun DriveFilesView(
             onPlayVideo = { resume -> playVideoFile(file, resume) },
             onPlayAudio = { playAudioFile(file) },
             onOpen = { openFile(file) },
+            onShareFile = if (!file.isDir) { { shareModalFile = file } } else null,
             onDismiss = { actionModalFile = null }
+        )
+    }
+
+    shareModalFile?.let { file ->
+        val prefsState = preferencesStore?.preferences?.collectAsState()?.value
+        val savedTunnel = prefsState?.tunnelServerUri?.ifBlank { networkState.tunnelUri } ?: networkState.tunnelUri
+        FileShareModal(
+            file = file,
+            activeServerUri = serverUri,
+            token = token,
+            configuredTunnelUri = savedTunnel,
+            checkedEndpoints = networkState.checkedEndpoints,
+            discoveredServers = networkState.discoveredServers,
+            savedServers = prefsState?.savedServers.orEmpty(),
+            onSaveTunnelUri = onSaveTunnelUri,
+            onDismiss = { shareModalFile = null }
         )
     }
 

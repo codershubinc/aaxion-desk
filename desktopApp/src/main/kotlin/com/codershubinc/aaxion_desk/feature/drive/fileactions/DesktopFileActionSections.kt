@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -483,11 +484,26 @@ fun CommonFileFooterSection(
     file: FileItem,
     streamUrl: String,
     downloadUrl: String,
+    onShareFile: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
+    val accent = AaxionTheme.accent
     val scope = rememberCoroutineScope()
     ActionSectionCard {
         if (!file.isDir) {
+            if (onShareFile != null) {
+                ModalActionItem(
+                    icon = Icons.Default.Share,
+                    title = "Share File (Link & QR)",
+                    subtitle = "Create Local or Tunnel link with QR code",
+                    accentColor = accent,
+                    onClick = {
+                        onDismiss()
+                        onShareFile()
+                    }
+                )
+                ActionCardDivider()
+            }
             ModalActionItem(
                 icon = Icons.Default.Download,
                 title = "Download File",

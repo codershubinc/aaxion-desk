@@ -8,6 +8,7 @@ import com.codershubinc.aaxion_desk.core.model.PingResponse
 import com.codershubinc.aaxion_desk.core.model.RootPathResponse
 import com.codershubinc.aaxion_desk.core.model.ServerInfoResponse
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
+import com.codershubinc.aaxion_desk.core.model.TempShareResponse
 import com.codershubinc.aaxion_desk.core.model.TokenGenerateResponse
 import com.codershubinc.aaxion_desk.core.model.UpdateTrackRequest
 import okhttp3.MultipartBody
@@ -101,4 +102,10 @@ interface ApiService {
         @Body track: UpdateTrackRequest,
         @Header("Authorization") token: String
     ): Response<MusicTrack>
+
+    @GET(ApiEndpoints.FILES.SHARE_REQUEST)
+    suspend fun requestTempShare(
+        @Query("file_path") filePath: String,
+        @Header("Authorization") token: String
+    ): Response<TempShareResponse>
 }
