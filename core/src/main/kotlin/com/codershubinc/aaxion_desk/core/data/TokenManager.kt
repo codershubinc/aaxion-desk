@@ -87,6 +87,43 @@ class TokenManager(
         }
     }
 
+    /**
+     * Updates the active session's base server URI (e.g. after `_aaxion._tcp` mDNS IP failover)
+     * and persists the updated session atomically to disk.
+     */
+    fun updateServerUri(serverUri: String): Boolean {
+        val cleanUri = serverUri.trim().trimEnd('/')
+        if (cleanUri.isBlank()) return false
+        synchronized(lock) {
+            val current = _session.value ?: return false
+            if (current.serverUri.equals(cleanUri, ignoreCase = true)) return false
+            val updated = current.copy(serverUri = cleanUri)
+            writeToDisk(updated)
+            _session.value = updated
+            return true
+        }
+    }
+
+    /**
+     * Backfills/updates persisted authenticated server device identity (`device_id`, `device_name`)
+     * in `auth_session.json`.
+     */
+    fun updateDeviceInfo(deviceId: String, deviceName: String): Boolean {
+        val cleanId = deviceId.trim()
+        val cleanName = deviceName.trim()
+        if (cleanId.isBlank() && cleanName.isBlank()) return false
+        synchronized(lock) {
+            val current = _session.value ?: return false
+            val nextId = cleanId.ifBlank { current.deviceId }
+            val nextName = cleanName.ifBlank { current.deviceName }
+            if (nextId == current.deviceId && nextName == current.deviceName) return false
+            val updated = current.copy(deviceId = nextId, deviceName = nextName)
+            writeToDisk(updated)
+            _session.value = updated
+            return true
+        }
+    }
+
     fun clearSession() {
         synchronized(lock) {
             _session.value = null

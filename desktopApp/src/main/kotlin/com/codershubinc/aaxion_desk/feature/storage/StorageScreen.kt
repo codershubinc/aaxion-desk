@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
+import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
 import com.codershubinc.aaxion_desk.ui.designsystem.ActionSectionCard
 import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
@@ -88,7 +89,7 @@ fun StorageScreen(
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Storage metrics unavailable", color = TextPrimary, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Unable to fetch /api/v1/system/storage from the server.",
+                        "Unable to fetch ${ApiEndpoints.SYSTEM.STORAGE} from the server.",
                         color = TextSecondary,
                         fontSize = 12.5.sp
                     )

@@ -4,8 +4,11 @@ import com.codershubinc.aaxion_desk.core.data.AuthRepository
 import com.codershubinc.aaxion_desk.core.data.PreferencesStore
 import com.codershubinc.aaxion_desk.core.data.TokenManager
 import com.codershubinc.aaxion_desk.core.network.AaxionRetrofitFactory
+import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
+import com.codershubinc.aaxion_desk.core.network.DiscoveredServer
 import com.codershubinc.aaxion_desk.core.network.HttpClientFactory
 import com.codershubinc.aaxion_desk.core.network.JmDnsServerDiscovery
+import com.codershubinc.aaxion_desk.core.network.LanServerDiscovery
 import com.codershubinc.aaxion_desk.core.network.ServerPingHelper
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
@@ -13,6 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,14 +51,13 @@ class AuthViewModelTest {
     @Test
     fun selectServerPingsAndLoginUpdatesSession() = runBlocking {
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).also { srv ->
-            srv.createContext("/api/v1/ping") { exchange ->
-                val body = """{"status":"ok","message":"pong","timestamp":1}"""
-                    .toByteArray(StandardCharsets.UTF_8)
+            srv.createContext(ApiEndpoints.SYSTEM.GET_ROOT_PATH) { exchange ->
+                val body = """{"root_path":"/"}""".toByteArray(StandardCharsets.UTF_8)
                 exchange.responseHeaders.add("Content-Type", "application/json")
                 exchange.sendResponseHeaders(200, body.size.toLong())
                 exchange.responseBody.use { it.write(body) }
             }
-            srv.createContext("/api/v1/auth/login") { exchange ->
+            srv.createContext(ApiEndpoints.AUTH.LOGIN) { exchange ->
                 val body = """
                     {
                       "token": "master-tok",
@@ -115,5 +119,60 @@ class AuthViewModelTest {
         assertNull(vm.uiState.value.errorMessage)
         assertFalse(vm.uiState.value.isLoggingIn)
         assertNotNull(prefs.current.savedServers.firstOrNull { it.uri == uri })
+    }
+
+    @Test
+    fun scanLanReplacesUnreachableSavedLanUriWithDiscoveredServer() = runBlocking {
+        val liveServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).also { srv ->
+            srv.createContext(ApiEndpoints.SYSTEM.GET_ROOT_PATH) { exchange ->
+                exchange.sendResponseHeaders(401, -1)
+            }
+            srv.start()
+        }
+        server = liveServer
+        val discoveredUri = "http://127.0.0.1:${liveServer.address.port}"
+
+        val dir = tempFolder.newFolder("vm-lan-replace").toPath()
+        val prefs = PreferencesStore(dir).apply {
+            setServerUri("http://127.0.0.1:1")
+        }
+        val tokens = TokenManager(dir)
+        val repo = AuthRepository(tokens, prefs)
+        val pingHelper = ServerPingHelper()
+        val fakeDiscovery = object : LanServerDiscovery {
+            override fun discoverServersFlow(): Flow<List<DiscoveredServer>> = flowOf(
+                listOf(
+                    DiscoveredServer(
+                        name = "AaxionNode",
+                        host = "127.0.0.1",
+                        port = liveServer.address.port,
+                        uri = discoveredUri
+                    )
+                )
+            )
+
+            override suspend fun scanOnce(timeoutMs: Long): List<DiscoveredServer> = emptyList()
+        }
+
+        val vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        scope = vmScope
+        val vm = AuthViewModel(
+            scope = vmScope,
+            authRepository = repo,
+            preferencesStore = prefs,
+            tokenManager = tokens,
+            pingHelper = pingHelper,
+            serverDiscovery = fakeDiscovery
+        )
+
+        var switched = false
+        repeat(40) {
+            if (vm.uiState.value.serverUri == discoveredUri && vm.uiState.value.pingStatus?.isReachable == true) {
+                switched = true
+                return@repeat
+            }
+            delay(50)
+        }
+        assertTrue("Expected unreachable LAN URI to update to discovered _aaxion._tcp server", switched)
     }
 }

@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_desk.core.data
 
 import com.codershubinc.aaxion_desk.core.network.AaxionRetrofitFactory
+import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
 import com.codershubinc.aaxion_desk.core.network.HttpClientFactory
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
@@ -36,7 +37,7 @@ class AuthRepositoryTest {
         val rootPathCalls = AtomicInteger(0)
 
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).also { srv ->
-            srv.createContext("/api/v1/auth/login") { exchange ->
+            srv.createContext(ApiEndpoints.AUTH.LOGIN) { exchange ->
                 val payload = """
                     {
                       "token": "master-secret",
@@ -49,7 +50,7 @@ class AuthRepositoryTest {
                 exchange.responseBody.use { it.write(payload) }
             }
 
-            srv.createContext("/api/v1/auth/token/generate") { exchange ->
+            srv.createContext(ApiEndpoints.AUTH.TOKEN_GENERATE) { exchange ->
                 refreshCalls.incrementAndGet()
                 val auth = exchange.requestHeaders.getFirst("Authorization")
                 if (auth == "Bearer master-secret") {
@@ -62,7 +63,7 @@ class AuthRepositoryTest {
                 }
             }
 
-            srv.createContext("/api/v1/system/root-path") { exchange ->
+            srv.createContext(ApiEndpoints.SYSTEM.GET_ROOT_PATH) { exchange ->
                 rootPathCalls.incrementAndGet()
                 val auth = exchange.requestHeaders.getFirst("Authorization")
                 if (auth == "Bearer fresh-access") {
@@ -75,7 +76,7 @@ class AuthRepositoryTest {
                 }
             }
 
-            srv.createContext("/api/v1/auth/logout") { exchange ->
+            srv.createContext(ApiEndpoints.AUTH.LOGOUT) { exchange ->
                 exchange.sendResponseHeaders(200, -1)
             }
 

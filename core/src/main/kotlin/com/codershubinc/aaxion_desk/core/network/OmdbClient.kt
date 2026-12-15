@@ -129,7 +129,7 @@ class OmdbClient(
         type: String? = null
     ): List<OmdbSearchResult> = withContext(Dispatchers.IO) {
         val apiKey = getApiKey()
-        val urlBuilder = "https://www.omdbapi.com/".toHttpUrlOrNull()?.newBuilder() ?: return@withContext emptyList()
+        val urlBuilder = ApiEndpoints.OMDB.BASE_URL.toHttpUrlOrNull()?.newBuilder() ?: return@withContext emptyList()
         urlBuilder.addQueryParameter("apikey", apiKey)
         urlBuilder.addQueryParameter("s", query.trim())
         if (!year.isNullOrBlank()) urlBuilder.addQueryParameter("y", year.trim())
@@ -166,7 +166,7 @@ class OmdbClient(
     ): OmdbMediaItem? = withContext(Dispatchers.IO) {
         val cleanId = extractImdbId(imdbId) ?: return@withContext null
         val apiKey = getApiKey()
-        val url = "https://www.omdbapi.com/".toHttpUrlOrNull()?.newBuilder()
+        val url = ApiEndpoints.OMDB.BASE_URL.toHttpUrlOrNull()?.newBuilder()
             ?.addQueryParameter("apikey", apiKey)
             ?.addQueryParameter("i", cleanId)
             ?.build() ?: return@withContext null
@@ -207,7 +207,7 @@ class OmdbClient(
         queryKey: String,
         rawPath: String
     ): OmdbMediaItem? {
-        val urlBuilder = "https://www.omdbapi.com/".toHttpUrlOrNull()?.newBuilder() ?: return null
+        val urlBuilder = ApiEndpoints.OMDB.BASE_URL.toHttpUrlOrNull()?.newBuilder() ?: return null
         urlBuilder.addQueryParameter("apikey", apiKey)
         urlBuilder.addQueryParameter("t", title)
         if (!year.isNullOrBlank()) urlBuilder.addQueryParameter("y", year)

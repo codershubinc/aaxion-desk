@@ -41,6 +41,10 @@ class TokenManagerTest {
         assertTrue(manager2.updateAccessToken("access-refreshed", nowMs = 9_000L))
         assertEquals("access-refreshed", TokenManager(dir).getAccessToken())
 
+        assertTrue(manager2.updateServerUri("http://192.168.1.99:8080/"))
+        assertFalse(manager2.updateServerUri("http://192.168.1.99:8080"))
+        assertEquals("http://192.168.1.99:8080", TokenManager(dir).getServerUri())
+
         manager2.clearSession()
         assertFalse(manager2.isLoggedIn())
         assertNull(TokenManager(dir).currentSession)

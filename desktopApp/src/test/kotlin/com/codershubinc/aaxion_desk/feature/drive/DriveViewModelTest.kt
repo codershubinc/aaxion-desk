@@ -5,6 +5,7 @@ import com.codershubinc.aaxion_desk.core.data.PreferencesStore
 import com.codershubinc.aaxion_desk.core.data.TokenManager
 import com.codershubinc.aaxion_desk.core.media.MediaDirectoryManager
 import com.codershubinc.aaxion_desk.core.network.AaxionRetrofitFactory
+import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
 import com.codershubinc.aaxion_desk.core.network.HttpClientFactory
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
 import com.codershubinc.aaxion_desk.core.upload.UploadManager
@@ -49,13 +50,13 @@ class DriveViewModelTest {
     @Test
     fun loadsRootFilesNavigatesFiltersSortsAndResetsOnLogout() = runBlocking {
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).also { srv ->
-            srv.createContext("/api/v1/system/root-path") { exchange ->
+            srv.createContext(ApiEndpoints.SYSTEM.GET_ROOT_PATH) { exchange ->
                 val body = """{"root_path":"/home/swap"}""".toByteArray(StandardCharsets.UTF_8)
                 exchange.responseHeaders.add("Content-Type", "application/json")
                 exchange.sendResponseHeaders(200, body.size.toLong())
                 exchange.responseBody.use { it.write(body) }
             }
-            srv.createContext("/api/v1/system/storage") { exchange ->
+            srv.createContext(ApiEndpoints.SYSTEM.STORAGE) { exchange ->
                 val body = """
                     {
                       "total": 1000000000,
@@ -69,7 +70,7 @@ class DriveViewModelTest {
                 exchange.sendResponseHeaders(200, body.size.toLong())
                 exchange.responseBody.use { it.write(body) }
             }
-            srv.createContext("/api/v1/files/view") { exchange ->
+            srv.createContext(ApiEndpoints.FILES.VIEW) { exchange ->
                 val rawQuery = exchange.requestURI.rawQuery.orEmpty()
                 val dirParam = rawQuery.split('&')
                     .firstOrNull { it.startsWith("dir=") }

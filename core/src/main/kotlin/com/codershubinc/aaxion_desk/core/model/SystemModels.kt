@@ -12,6 +12,15 @@ data class RootPathResponse(
     @SerializedName("root_path") val rootPath: String
 )
 
+data class ServerInfoResponse(
+    @SerializedName("version") val version: String = "",
+    @SerializedName("codename") val codename: String = "",
+    @SerializedName("channel") val channel: String = "",
+    @SerializedName("build_number") val buildNumber: String = "",
+    @SerializedName("os") val os: String = "",
+    @SerializedName("arch") val arch: String = ""
+)
+
 data class StorageInfoResponse(
     @SerializedName("total") val total: Long,
     @SerializedName("used") val used: Long,

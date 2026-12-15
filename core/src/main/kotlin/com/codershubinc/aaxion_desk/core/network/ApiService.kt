@@ -6,6 +6,7 @@ import com.codershubinc.aaxion_desk.core.model.LoginResponse
 import com.codershubinc.aaxion_desk.core.model.MusicTrack
 import com.codershubinc.aaxion_desk.core.model.PingResponse
 import com.codershubinc.aaxion_desk.core.model.RootPathResponse
+import com.codershubinc.aaxion_desk.core.model.ServerInfoResponse
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_desk.core.model.TokenGenerateResponse
 import com.codershubinc.aaxion_desk.core.model.UpdateTrackRequest
@@ -63,6 +64,9 @@ interface ApiService {
     suspend fun getRootPath(
         @Header("Authorization") token: String
     ): Response<RootPathResponse>
+
+    @GET(ApiEndpoints.SYSTEM.INFO)
+    suspend fun getSystemInfo(): Response<ServerInfoResponse>
 
     @GET(ApiEndpoints.SYSTEM.STORAGE)
     suspend fun getStorageInfo(

@@ -1,8 +1,6 @@
 package com.codershubinc.aaxion_desk.core.network
 
 import com.codershubinc.aaxion_desk.core.AppConstants
-import com.codershubinc.aaxion_desk.core.model.PingResponse
-import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
@@ -32,16 +30,18 @@ data class ServerPingStatus(
 )
 
 /**
- * Fast server health & latency check using [HttpClientFactory.pingClient] for LAN
- * and [HttpClientFactory.remotePingClient] for remote/tunnel URLs, with an authenticated
- * fallback probe to [ApiEndpoints.SYSTEM.GET_ROOT_PATH] if `/api/v1/ping` returns 401/403/404.
+ * Fast server health & latency check hitting [ApiEndpoints.SYSTEM.GET_ROOT_PATH]
+ * via [HttpClientFactory.pingClient] for LAN and [HttpClientFactory.remotePingClient]
+ * for remote/tunnel URLs.
  */
 class ServerPingHelper(
     private val pingClient: OkHttpClient = HttpClientFactory.pingClient,
     private val remotePingClient: OkHttpClient = HttpClientFactory.remotePingClient,
-    private val tokenProvider: () -> String? = { HttpClientFactory.currentTokenProvider?.invoke() }
+    private val tokenProvider: () -> String? = { HttpClientFactory.currentTokenProvider?.invoke() },
+    private val refreshTokenForServer: ((String) -> Boolean)? = { uri ->
+        HttpClientFactory.currentRefreshAction?.invoke(uri) ?: false
+    }
 ) {
-    private val gson = Gson()
 
     suspend fun ping(serverUri: String): ServerPingStatus = withContext(Dispatchers.IO) {
         val cleanUri = AaxionRetrofitFactory.normalizeBaseUrl(serverUri)
@@ -55,86 +55,98 @@ class ServerPingHelper(
 
         val client = if (NetworkRouting.isLocalConnection(cleanUri)) pingClient else remotePingClient
         val pingUrl = ApiEndpoints.pingUrl(cleanUri)
-        val request = try {
-            Request.Builder().url(pingUrl).get().build()
-        } catch (e: Exception) {
-            return@withContext ServerPingStatus(
-                serverUri = cleanUri,
-                isReachable = false,
-                errorMessage = e.message ?: "Invalid server URL"
-            )
-        }
+        val rawToken = tokenProvider()?.trim()?.takeIf { it.isNotBlank() }
 
-        val startNs = System.nanoTime()
-        try {
-            client.newCall(request).execute().use { response ->
-                val elapsedMs = max(1L, (System.nanoTime() - startNs) / 1_000_000L)
-                if (response.isSuccessful) {
-                    val bodyStr = response.body?.string().orEmpty()
-                    val parsed = try {
-                        if (bodyStr.isNotBlank()) gson.fromJson(bodyStr, PingResponse::class.java) else null
-                    } catch (_: Exception) {
-                        null
-                    }
-                    return@withContext ServerPingStatus(
-                        serverUri = cleanUri,
-                        isReachable = true,
-                        latencyMs = elapsedMs,
-                        serverStatus = parsed?.status ?: "ok",
-                        serverMessage = parsed?.message
-                    )
-                }
-
-                // Fallback probe if /api/v1/ping is protected or absent on this server build
-                if (response.code in setOf(401, 403, 404)) {
-                    val fallback = tryAuthenticatedRootProbe(client, cleanUri)
-                    if (fallback != null) {
-                        return@withContext fallback
-                    }
-                }
-
-                ServerPingStatus(
-                    serverUri = cleanUri,
-                    isReachable = false,
-                    latencyMs = elapsedMs,
-                    errorMessage = "HTTP ${response.code}"
-                )
+        val firstAttempt = executeRootPing(client, cleanUri, pingUrl, rawToken)
+        if (firstAttempt.httpCode == 401 && rawToken != null) {
+            val refreshed = runCatching { refreshTokenForServer?.invoke(cleanUri) ?: false }.getOrDefault(false)
+            if (refreshed) {
+                val freshToken = tokenProvider()?.trim()?.takeIf { it.isNotBlank() }
+                return@withContext executeRootPing(client, cleanUri, pingUrl, freshToken).status
             }
-        } catch (e: Exception) {
-            ServerPingStatus(
-                serverUri = cleanUri,
-                isReachable = false,
-                errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Unreachable"
-            )
         }
+        firstAttempt.status
     }
 
-    private fun tryAuthenticatedRootProbe(client: OkHttpClient, cleanUri: String): ServerPingStatus? {
-        val rawToken = tokenProvider()?.trim()?.takeIf { it.isNotBlank() } ?: return null
-        val bearer = if (rawToken.startsWith("Bearer ", ignoreCase = true)) rawToken else "Bearer $rawToken"
-        val fallbackUrl = ApiEndpoints.url(cleanUri, ApiEndpoints.SYSTEM.GET_ROOT_PATH)
-        val req = runCatching {
-            Request.Builder()
-                .url(fallbackUrl)
-                .header("Authorization", bearer)
-                .get()
-                .build()
-        }.getOrNull() ?: return null
+    private data class PingAttempt(
+        val status: ServerPingStatus,
+        val httpCode: Int? = null
+    )
+
+    private fun executeRootPing(
+        client: OkHttpClient,
+        cleanUri: String,
+        targetPingUrl: String,
+        rawToken: String?
+    ): PingAttempt {
+        val request = try {
+            val builder = Request.Builder().url(targetPingUrl).get()
+            if (rawToken != null) {
+                val bearer = if (rawToken.startsWith("Bearer ", ignoreCase = true)) rawToken else "Bearer $rawToken"
+                builder.header("Authorization", bearer)
+            }
+            builder.build()
+        } catch (e: Exception) {
+            return PingAttempt(
+                status = ServerPingStatus(
+                    serverUri = cleanUri,
+                    isReachable = false,
+                    errorMessage = e.message ?: "Invalid server URL"
+                )
+            )
+        }
 
         val startNs = System.nanoTime()
         return try {
-            client.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) return null
+            client.newCall(request).execute().use { response ->
                 val elapsedMs = max(1L, (System.nanoTime() - startNs) / 1_000_000L)
-                ServerPingStatus(
-                    serverUri = cleanUri,
-                    isReachable = true,
-                    latencyMs = elapsedMs,
-                    serverStatus = "ok"
+                if (response.isSuccessful) {
+                    return PingAttempt(
+                        status = ServerPingStatus(
+                            serverUri = cleanUri,
+                            isReachable = true,
+                            latencyMs = elapsedMs,
+                            serverStatus = "ok"
+                        ),
+                        httpCode = response.code
+                    )
+                }
+
+                // Before login (no token yet), 401/403 from GET_ROOT_PATH proves an Aaxion Server is live.
+                if (rawToken == null && response.code in setOf(401, 403)) {
+                    return PingAttempt(
+                        status = ServerPingStatus(
+                            serverUri = cleanUri,
+                            isReachable = true,
+                            latencyMs = elapsedMs,
+                            serverStatus = "ok",
+                            serverMessage = "Authentication required"
+                        ),
+                        httpCode = response.code
+                    )
+                }
+
+                DiscoveryLog.info("Ping", "GET $targetPingUrl -> HTTP ${response.code} (${elapsedMs}ms)")
+                PingAttempt(
+                    status = ServerPingStatus(
+                        serverUri = cleanUri,
+                        isReachable = false,
+                        latencyMs = elapsedMs,
+                        errorMessage = "HTTP ${response.code} ($targetPingUrl)"
+                    ),
+                    httpCode = response.code
                 )
             }
-        } catch (_: Exception) {
-            null
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Unreachable"
+            DiscoveryLog.info("Ping", "GET $targetPingUrl -> ERR $msg")
+            PingAttempt(
+                status = ServerPingStatus(
+                    serverUri = cleanUri,
+                    isReachable = false,
+                    errorMessage = msg
+                )
+            )
         }
     }
 

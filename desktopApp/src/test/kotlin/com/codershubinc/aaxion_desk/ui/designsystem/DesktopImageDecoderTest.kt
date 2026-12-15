@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_desk.ui.designsystem
 
 import androidx.compose.ui.graphics.ImageBitmap
+import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -27,10 +28,11 @@ class DesktopImageDecoderTest {
             </svg>
         """.trimIndent().toByteArray(Charsets.UTF_8)
 
-        assertTrue(DesktopImageDecoder.looksLikeSvg(svg, url = "http://127.0.0.1:8080/api/v1/images/view?path=/logo.svg"))
+        val svgUrl = "${ApiEndpoints.url("http://127.0.0.1:8080", ApiEndpoints.IMAGES.VIEW)}?path=/logo.svg"
+        assertTrue(DesktopImageDecoder.looksLikeSvg(svg, url = svgUrl))
         val bitmap = DesktopImageDecoder.decodeBitmap(
             bytes = svg,
-            url = "http://127.0.0.1:8080/api/v1/images/view?path=/logo.svg",
+            url = svgUrl,
             contentType = "application/octet-stream",
             maxSvgSizePx = 512
         )

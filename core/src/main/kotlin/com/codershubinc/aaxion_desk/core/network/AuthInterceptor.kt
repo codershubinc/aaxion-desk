@@ -13,7 +13,7 @@ class AuthInterceptor(
 
     companion object {
         val EXTERNAL_DOMAINS = listOf(
-            "omdbapi.com",
+            ApiEndpoints.OMDB.HOST,
             "media-amazon.com",
             "imdb.com",
             "jsdelivr.net",
@@ -28,10 +28,7 @@ class AuthInterceptor(
 
         fun isUnauthenticatedPath(path: String): Boolean {
             val p = path.lowercase()
-            return p.contains("/api/v1/auth/login") ||
-                p.contains("/api/v1/auth/register") ||
-                p.contains("/api/v1/ping") ||
-                p.contains("/api/v1/auth/token/generate")
+            return ApiEndpoints.AUTH.UNAUTHENTICATED_PATHS.any { p.contains(it.lowercase()) }
         }
     }
 

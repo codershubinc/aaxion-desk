@@ -9,12 +9,22 @@ object ApiEndpoints {
     const val API_V1_PREFIX = "/api/v1"
     const val PING = "/api/v1/ping"
 
+    // ==========================================
+    // Authentication
+    // ==========================================
     object AUTH {
         const val LOGIN = "/api/v1/auth/login"
         const val REGISTER = "/api/v1/auth/register"
         const val LOGOUT = "/api/v1/auth/logout"
         const val TOKEN_GENERATE = "/api/v1/auth/token/generate"
         const val TOKEN_REMOVE = "/api/v1/auth/token/remove"
+
+        val UNAUTHENTICATED_PATHS = listOf(
+            LOGIN,
+            REGISTER,
+            PING,
+            TOKEN_GENERATE
+        )
     }
 
     object FILES {
@@ -95,11 +105,27 @@ object ApiEndpoints {
         const val EXPORT = "/api/library/export"
     }
 
+    // ==========================================
+    // External Metadata Providers (OMDB)
+    // ==========================================
+    object OMDB {
+        const val HOST = "omdbapi.com"
+        const val BASE_URL = "https://www.omdbapi.com/"
+    }
+
+    /**
+     * Resolves a fully-qualified URL for baseUrl and endpoint.
+     */
     fun url(baseUrl: String, endpoint: String): String {
         val cleanBase = baseUrl.trimEnd('/')
         val cleanEndpoint = if (endpoint.startsWith("/")) endpoint else "/$endpoint"
         return "$cleanBase$cleanEndpoint"
     }
 
-    fun pingUrl(baseUrl: String): String = url(baseUrl, PING)
+    /**
+     * Returns the health/ping probe URL ([SYSTEM.GET_ROOT_PATH]) for the given baseUrl.
+     */
+    fun pingUrl(baseUrl: String): String = url(baseUrl, SYSTEM.GET_ROOT_PATH)
 }
+
+typealias API_ENDPOINTS = ApiEndpoints
