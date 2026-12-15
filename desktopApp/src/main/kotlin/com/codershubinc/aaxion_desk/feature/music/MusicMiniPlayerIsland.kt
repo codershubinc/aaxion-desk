@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -57,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerController
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.util.TimeFormatHelper
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
 import com.codershubinc.aaxion_desk.ui.designsystem.AaxionTooltip
 import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
 import com.codershubinc.aaxion_desk.ui.designsystem.loadRemoteImageBitmap
@@ -182,14 +184,25 @@ fun MusicMiniPlayerIsland(
                                     RemoteImage(
                                         url = musicState.artworkUrl,
                                         contentDescription = musicState.title,
+                                        contentScale = ContentScale.Crop,
                                         svgMaxSizePx = 160,
                                         modifier = Modifier.fillMaxSize(),
                                         placeholder = {
-                                            Icon(Icons.Default.Headphones, null, tint = islandAccent, modifier = Modifier.size(18.dp))
+                                            AaxionBrandArtwork(
+                                                asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                                                contentDescription = musicState.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
                                         }
                                     )
                                 } else {
-                                    Icon(Icons.Default.Headphones, null, tint = islandAccent, modifier = Modifier.size(18.dp))
+                                    AaxionBrandArtwork(
+                                        asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                                        contentDescription = musicState.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                 }
                             }
 

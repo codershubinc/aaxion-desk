@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -42,6 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.util.TimeFormatHelper
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
 import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
 import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
@@ -267,23 +269,24 @@ internal fun TranslucentQueuePanel(
                             RemoteImage(
                                 url = item.artworkUrl,
                                 contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
                                 svgMaxSizePx = 160,
                                 modifier = Modifier.fillMaxSize(),
                                 placeholder = {
-                                    Icon(
-                                        imageVector = Icons.Default.Headphones,
-                                        contentDescription = null,
-                                        tint = primaryAccent,
-                                        modifier = Modifier.size(15.dp)
+                                    AaxionBrandArtwork(
+                                        asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                                        contentDescription = item.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
                                     )
                                 }
                             )
                         } else {
-                            Icon(
-                                imageVector = Icons.Default.Headphones,
-                                contentDescription = null,
-                                tint = primaryAccent,
-                                modifier = Modifier.size(15.dp)
+                            AaxionBrandArtwork(
+                                asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
                             )
                         }
                     }

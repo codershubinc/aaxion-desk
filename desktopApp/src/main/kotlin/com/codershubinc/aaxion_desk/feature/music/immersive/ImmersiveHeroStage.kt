@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -47,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.util.TimeFormatHelper
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
 import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
 import com.codershubinc.aaxion_desk.ui.theme.AaxionBg
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
@@ -149,20 +148,20 @@ internal fun OrbitalVinylArtwork(
                     svgMaxSizePx = 512,
                     modifier = Modifier.fillMaxSize(),
                     placeholder = {
-                        Icon(
-                            imageVector = Icons.Default.Headphones,
-                            contentDescription = null,
-                            tint = primaryAccent.copy(alpha = 0.85f),
-                            modifier = Modifier.size(artSize * 0.26f)
+                        AaxionBrandArtwork(
+                            asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                            contentDescription = title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
                 )
             } else {
-                Icon(
-                    imageVector = Icons.Default.Headphones,
-                    contentDescription = null,
-                    tint = primaryAccent.copy(alpha = 0.85f),
-                    modifier = Modifier.size(artSize * 0.26f)
+                AaxionBrandArtwork(
+                    asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }

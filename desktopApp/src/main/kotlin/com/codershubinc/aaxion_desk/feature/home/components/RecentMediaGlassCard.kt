@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,6 +51,8 @@ import com.codershubinc.aaxion_desk.core.media.MediaTitleParser
 import com.codershubinc.aaxion_desk.core.media.RecentMediaItem
 import com.codershubinc.aaxion_desk.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
 import com.codershubinc.aaxion_desk.ui.designsystem.AaxionCard
 import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
 import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
@@ -155,7 +156,27 @@ fun RecentMediaGlassCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(Brush.horizontalGradient(listOf(mediaTint.copy(alpha = 0.20f), Color(0xFF080A0F))))
-                )
+                ) {
+                    if (!item.isVideo) {
+                        AaxionBrandArtwork(
+                            asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                            contentDescription = displayTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(CornerRadiusCard)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0.0f to Color.Black.copy(alpha = 0.48f),
+                                        0.55f to Color(0xCC080A0F),
+                                        1.0f to Color(0xEC080A0F)
+                                    )
+                                )
+                        )
+                    }
+                }
             }
 
             Row(
@@ -219,12 +240,21 @@ fun RecentMediaGlassCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = if (item.isVideo) Icons.Default.Movie else Icons.Default.MusicNote,
-                                contentDescription = null,
-                                tint = mediaTint,
-                                modifier = Modifier.size(12.dp)
-                            )
+                            if (item.isVideo) {
+                                Icon(
+                                    imageVector = Icons.Default.Movie,
+                                    contentDescription = null,
+                                    tint = mediaTint,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            } else {
+                                AaxionBrandArtwork(
+                                    asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(13.dp).clip(RoundedCornerShape(3.dp))
+                                )
+                            }
                             Text(
                                 text = if (item.isVideo) "VIDEO" else "AUDIO",
                                 color = mediaTint,

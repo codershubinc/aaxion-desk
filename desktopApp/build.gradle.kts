@@ -53,7 +53,10 @@ compose.desktop {
             vendor = "CodersHub Inc."
 
             linux {
-                iconFile.set(project.file("src/main/resources/icons/aaxion-icon.png"))
+                iconFile.set(project.file("src/main/resources/icons/aaxion_logo.png"))
+            }
+            windows {
+                iconFile.set(project.file("src/main/resources/icons/aaxion_logo.ico"))
             }
         }
     }

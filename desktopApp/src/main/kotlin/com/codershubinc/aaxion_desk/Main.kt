@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_desk
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -82,8 +83,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -161,16 +162,19 @@ import com.codershubinc.aaxion_desk.feature.storage.SidebarStorageDevices
 import com.codershubinc.aaxion_desk.feature.storage.StorageScreen
 import com.codershubinc.aaxion_desk.feature.viewer.DesktopVideoPlayerOverlay
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.util.TimeFormatHelper
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandResourceCache
 import com.codershubinc.aaxion_desk.ui.designsystem.AaxionCard
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionDynamicBrandWordmark
 import com.codershubinc.aaxion_desk.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_desk.ui.designsystem.AaxionTooltip
-import com.codershubinc.aaxion_desk.ui.designsystem.ActionSectionCard
 import com.codershubinc.aaxion_desk.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
 import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
 import com.codershubinc.aaxion_desk.ui.designsystem.ToastKind
-import com.codershubinc.aaxion_desk.ui.designsystem.components.AaxionBrandIcon
 import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.designsystem.resolveAaxionPageBranding
 import com.codershubinc.aaxion_desk.ui.theme.AaxionBg
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDeskTheme
@@ -196,29 +200,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
-import org.jetbrains.skia.Image as SkiaImage
 
 private enum class DesktopNavTab(
     val label: String,
     val icon: ImageVector,
     val shortcutHint: String,
-    val isSystemGroup: Boolean = false
+    val isSystemGroup: Boolean = false,
+    val brandIndex: Int = 0
 ) {
-    HOME("Home", Icons.Default.Home, "Ctrl+1"),
-    DRIVE("My Drive", Icons.Default.Folder, "Ctrl+2"),
-    MUSIC("Music", Icons.Default.LibraryMusic, "Ctrl+3"),
-    MEDIA_HUB("Watch Library", Icons.Default.Movie, "Ctrl+4"),
-    STORAGE("Storage & Hub", Icons.Default.Storage, "Ctrl+5", isSystemGroup = true),
-    SETTINGS("Settings", Icons.Default.Settings, "Ctrl+6", isSystemGroup = true)
+    HOME("Home", Icons.Default.Home, "Ctrl+1", brandIndex = 0),
+    DRIVE("My Drive", Icons.Default.Folder, "Ctrl+2", brandIndex = 1),
+    MUSIC("Music", Icons.Default.LibraryMusic, "Ctrl+3", brandIndex = 2),
+    MEDIA_HUB("Watch Library", Icons.Default.Movie, "Ctrl+4", brandIndex = 5),
+    STORAGE("Storage & Hub", Icons.Default.Storage, "Ctrl+5", isSystemGroup = true, brandIndex = 3),
+    SETTINGS("Settings", Icons.Default.Settings, "Ctrl+6", isSystemGroup = true, brandIndex = 4)
 }
 
-private fun loadAppWindowIcon(): Painter? = runCatching {
-    val stream = Thread.currentThread().contextClassLoader
-        ?.getResourceAsStream("icons/aaxion-icon.png")
-        ?: return@runCatching null
-    val bytes = stream.use { it.readBytes() }
-    BitmapPainter(SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap())
-}.getOrNull()
+private fun loadAppWindowIcon(): Painter? =
+    AaxionBrandResourceCache.loadBitmap(AaxionBrandIconAsset.LOGO)?.let(::BitmapPainter)
 
 fun main() = application {
     val windowState = rememberWindowState(
@@ -1008,11 +1007,31 @@ private fun AaxionDesktopShell(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val pageBranding = remember(activeTab, accent) {
+                    resolveAaxionPageBranding(currentTab = activeTab.brandIndex, accentColor = accent)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AaxionBrandIcon(size = 36.dp, accent = accent)
+                    Crossfade(
+                        targetState = pageBranding.iconAsset,
+                        label = "sidebar_brand_icon"
+                    ) { iconAsset ->
+                        AaxionBrandArtwork(
+                            asset = iconAsset,
+                            contentDescription = "Aaxion logo",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(CornerRadiusPill))
+                        )
+                    }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text(AppConstants.APP_NAME, color = TextPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                        AaxionDynamicBrandWordmark(
+                            suffix = pageBranding.suffix,
+                            suffixColor = pageBranding.suffixColor,
+                            primaryFontSize = 14.5.sp,
+                            suffixFontSize = 13.5.sp
+                        )
                         Text("v${AppConstants.VERSION_NAME} • ${AppConstants.VERSION_CODENAME}", color = TextTertiary, fontSize = 10.sp, fontFamily = JetBrainsMono)
                     }
                 }

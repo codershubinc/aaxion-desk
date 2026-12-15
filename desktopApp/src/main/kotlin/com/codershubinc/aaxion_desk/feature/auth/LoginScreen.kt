@@ -61,6 +61,7 @@ import com.codershubinc.aaxion_desk.core.AppConstants
 import com.codershubinc.aaxion_desk.core.network.NetworkRouting
 import com.codershubinc.aaxion_desk.core.network.ServerPingStatus
 import com.codershubinc.aaxion_desk.ui.designsystem.AaxionCard
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionDynamicBrandWordmark
 import com.codershubinc.aaxion_desk.ui.designsystem.ActionSectionCard
 import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
 import com.codershubinc.aaxion_desk.ui.designsystem.components.AaxionBrandIcon
@@ -120,15 +121,11 @@ fun LoginScreen(viewModel: AuthViewModel) {
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AaxionBrandIcon(size = 44.dp, accent = accent)
+                        AaxionBrandIcon(size = 46.dp, accent = accent)
                         Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = AppConstants.APP_NAME,
-                                color = TextPrimary,
-                                fontSize = 19.sp,
-                                fontFamily = ModernSans,
-                                fontWeight = FontWeight.Bold
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            AaxionDynamicBrandWordmark(
+                                primaryFontSize = 18.sp
                             )
                             Text(
                                 text = "v${AppConstants.VERSION_NAME} • ${AppConstants.VERSION_CODENAME}",
@@ -176,7 +173,7 @@ fun LoginScreen(viewModel: AuthViewModel) {
                                     text = if (state.isScanningLan) "Scanning..." else "Scan LAN",
                                     icon = Icons.Default.Refresh,
                                     accentColor = accent,
-                                    onClick = { if (!state.isScanningLan) viewModel.scanLan() }
+                                    onClick = { if (!state.isScanningLan) viewModel.scanLan(allowReplaceUnreachableLan = true) }
                                 )
                             }
 

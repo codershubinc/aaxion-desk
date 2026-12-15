@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -47,10 +46,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
 import com.codershubinc.aaxion_desk.ui.designsystem.AaxionTooltip
 import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
@@ -98,21 +100,14 @@ fun MusicHeaderActions(
             if (onExitMusicMode != null) {
                 ExitMusicModePill(onClick = onExitMusicMode)
 
-                Box(
+                AaxionBrandArtwork(
+                    asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                    contentDescription = "Aaxion Music",
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(CornerRadiusPill))
-                        .background(AccentEmerald.copy(alpha = 0.14f))
-                        .border(1.dp, AccentEmerald.copy(alpha = 0.32f), RoundedCornerShape(CornerRadiusPill)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Headphones,
-                        contentDescription = null,
-                        tint = AccentEmerald,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

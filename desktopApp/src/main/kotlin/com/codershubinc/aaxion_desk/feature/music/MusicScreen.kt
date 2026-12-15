@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -80,6 +79,8 @@ import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
 import com.codershubinc.aaxion_desk.core.model.MusicTrack
 import com.codershubinc.aaxion_desk.core.network.buildArtworkUrl
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
 import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
 import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
 import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
@@ -399,12 +400,25 @@ fun MusicScreen(
                     .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    "Add Track / Playlist from YouTube",
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AaxionBrandArtwork(
+                        asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                        contentDescription = "Aaxion Music",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(CornerRadiusSmall))
+                    )
+                    Text(
+                        "Add Track / Playlist from YouTube",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                }
                 Text(
                     "Paste a YouTube video or playlist URL; Aaxion Server downloads & indexes it directly.",
                     color = TextSecondary,
@@ -686,11 +700,11 @@ private fun UpNextQueueRow(
                 svgMaxSizePx = 160,
                 modifier = Modifier.fillMaxSize(),
                 placeholder = {
-                    Icon(
-                        imageVector = Icons.Default.Headphones,
-                        contentDescription = null,
-                        tint = AccentEmerald,
-                        modifier = Modifier.size(16.dp)
+                    AaxionBrandArtwork(
+                        asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                        contentDescription = entry.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             )
@@ -795,7 +809,12 @@ private fun SongGridCard(
                 svgMaxSizePx = 320,
                 modifier = Modifier.fillMaxSize(),
                 placeholder = {
-                    Icon(Icons.Default.Headphones, null, tint = AccentEmerald, modifier = Modifier.size(36.dp))
+                    AaxionBrandArtwork(
+                        asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                        contentDescription = track.displayTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             )
             if (isHovered || isActive) {
@@ -977,10 +996,16 @@ private fun SongTableRow(
                 RemoteImage(
                     url = artUrl,
                     contentDescription = track.displayTitle,
+                    contentScale = ContentScale.Crop,
                     svgMaxSizePx = 160,
                     modifier = Modifier.fillMaxSize(),
                     placeholder = {
-                        Icon(Icons.Default.Headphones, null, tint = AccentEmerald, modifier = Modifier.size(16.dp))
+                        AaxionBrandArtwork(
+                            asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                            contentDescription = track.displayTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
                 )
             }
@@ -1090,7 +1115,14 @@ private fun MusicEmptyState(onAddTrackFromYouTube: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(Icons.Default.Headphones, null, tint = AccentEmerald, modifier = Modifier.size(46.dp))
+            AaxionBrandArtwork(
+                asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                contentDescription = "Aaxion Music",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(CornerRadiusPill))
+            )
             Text("No tracks in server Music library", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(
                 "Add tracks from YouTube or play audio directly from My Drive.",

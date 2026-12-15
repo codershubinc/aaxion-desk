@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,10 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
 import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.*
 
@@ -42,11 +44,11 @@ fun MusicEmptyState(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth(0.85f)
         ) {
-            // Glowing circular headphone badge
+            // Glowing custom music badge
             Box(
                 modifier = Modifier
                     .size(80.dp)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(CornerRadiusCard))
                     .background(
                         Brush.radialGradient(
                             listOf(
@@ -55,14 +57,14 @@ fun MusicEmptyState(
                             )
                         )
                     )
-                    .border(1.dp, StreamerGreen.copy(alpha = 0.35f), CircleShape),
+                    .border(1.dp, StreamerGreen.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusCard)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Headphones,
-                    contentDescription = null,
-                    tint = StreamerGreen,
-                    modifier = Modifier.size(36.dp)
+                AaxionBrandArtwork(
+                    asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                    contentDescription = "Aaxion Music",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
