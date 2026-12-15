@@ -73,4 +73,20 @@ class PreferencesStoreTest {
         store.setDoubleClickToOpen(true)
         assertTrue(PreferencesStore(dir).current.doubleClickToOpen)
     }
+
+    @Test
+    fun persistsAndNormalizesFallbackTunnelUri() {
+        val dir = tempFolder.newFolder("config-tunnel").toPath()
+        val store = PreferencesStore(dir)
+
+        val remoteSaved = store.setTunnelServerUri("aaxion-demo.trycloudflare.com/")
+        assertEquals("https://aaxion-demo.trycloudflare.com", remoteSaved)
+        assertEquals("https://aaxion-demo.trycloudflare.com", PreferencesStore(dir).current.tunnelServerUri)
+
+        val localSaved = store.setTunnelServerUri("192.168.1.150:8080/")
+        assertEquals("http://192.168.1.150:8080", localSaved)
+
+        store.setTunnelServerUri("   ")
+        assertEquals("", PreferencesStore(dir).current.tunnelServerUri)
+    }
 }

@@ -40,20 +40,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
@@ -74,6 +72,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -136,11 +135,14 @@ import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerController
 import com.codershubinc.aaxion_desk.core.media.video.VideoPlayerController
 import com.codershubinc.aaxion_desk.core.model.AccentTheme
+import com.codershubinc.aaxion_desk.core.network.AaxionNetworkManager
+import com.codershubinc.aaxion_desk.core.network.DiscoveryLog
 import com.codershubinc.aaxion_desk.core.network.JmDnsServerDiscovery
+import com.codershubinc.aaxion_desk.core.network.LanServerResolver
+import com.codershubinc.aaxion_desk.core.network.NetworkGlobalState
 import com.codershubinc.aaxion_desk.core.network.NetworkRouting
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
 import com.codershubinc.aaxion_desk.core.network.ServerPingHelper
-import com.codershubinc.aaxion_desk.core.network.ServerPingStatus
 import com.codershubinc.aaxion_desk.core.network.buildArtworkUrl
 import com.codershubinc.aaxion_desk.core.network.buildStreamUrl
 import com.codershubinc.aaxion_desk.core.upload.UploadManager
@@ -156,6 +158,8 @@ import com.codershubinc.aaxion_desk.feature.music.MusicImmersiveOverlay
 import com.codershubinc.aaxion_desk.feature.music.MusicMiniPlayerIsland
 import com.codershubinc.aaxion_desk.feature.music.MusicScreen
 import com.codershubinc.aaxion_desk.feature.music.MusicViewModel
+import com.codershubinc.aaxion_desk.feature.network.NetworkManagerScreen
+import com.codershubinc.aaxion_desk.feature.network.SidebarSignOutFooter
 import com.codershubinc.aaxion_desk.feature.settings.SettingsScreen
 import com.codershubinc.aaxion_desk.feature.storage.SidebarDriveMountPopup
 import com.codershubinc.aaxion_desk.feature.storage.SidebarStorageDevices
@@ -199,6 +203,7 @@ import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private enum class DesktopNavTab(
@@ -213,7 +218,8 @@ private enum class DesktopNavTab(
     MUSIC("Music", Icons.Default.LibraryMusic, "Ctrl+3", brandIndex = 2),
     MEDIA_HUB("Watch Library", Icons.Default.Movie, "Ctrl+4", brandIndex = 5),
     STORAGE("Storage & Hub", Icons.Default.Storage, "Ctrl+5", isSystemGroup = true, brandIndex = 3),
-    SETTINGS("Settings", Icons.Default.Settings, "Ctrl+6", isSystemGroup = true, brandIndex = 4)
+    SETTINGS("Settings", Icons.Default.Settings, "Ctrl+6", isSystemGroup = true, brandIndex = 4),
+    NETWORK("Network Manager", Icons.Default.Hub, "Ctrl+7", isSystemGroup = true, brandIndex = 7)
 }
 
 private fun loadAppWindowIcon(): Painter? =
@@ -235,6 +241,21 @@ fun main() = application {
     }
     val serverPingHelper = remember { ServerPingHelper() }
     val serverDiscovery = remember { JmDnsServerDiscovery() }
+    val lanServerResolver = remember {
+        LanServerResolver(
+            serverDiscovery = serverDiscovery,
+            pingHelper = serverPingHelper
+        )
+    }
+    val networkManager = remember {
+        AaxionNetworkManager(
+            tokenManager = tokenManager,
+            preferencesStore = preferencesStore,
+            pingHelper = serverPingHelper,
+            serverDiscovery = serverDiscovery,
+            lanServerResolver = lanServerResolver
+        )
+    }
     val authViewModel = remember {
         AuthViewModel(
             scope = appScope,
@@ -274,6 +295,7 @@ fun main() = application {
             recentPlaybackManager = recentPlaybackManager,
             tokenManager = tokenManager,
             mediaSessionManager = mediaSessionManager,
+            preferencesStore = preferencesStore,
             scope = appScope
         )
     }
@@ -292,9 +314,11 @@ fun main() = application {
     val musicViewModel = remember { MusicViewModel(appScope, tokenManager) }
     val mediaHubViewModel = remember { MediaHubViewModel(appScope, watchLibraryManager) }
 
-    DisposableEffect(authRepository, mediaEngine, mediaSessionManager) {
+    DisposableEffect(authRepository, mediaEngine, mediaSessionManager, networkManager) {
         val refreshJob = authRepository.startProactiveRefreshLoop(appScope)
+        networkManager.start(appScope)
         onDispose {
+            networkManager.stop()
             refreshJob.cancel()
             videoController.closePlayer()
             musicController.stop()
@@ -305,17 +329,41 @@ fun main() = application {
 
     val prefs by preferencesStore.preferences.collectAsState()
     val session by tokenManager.session.collectAsState()
-    val pingTrigger = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
-    var pingStatus by remember { mutableStateOf<ServerPingStatus?>(null) }
+    val networkState by networkManager.state.collectAsState()
 
-    LaunchedEffect(session?.serverUri) {
-        val serverUriFlow = tokenManager.session.map { it?.serverUri }
-        serverPingHelper.observePing(
-            serverUriFlow = serverUriFlow,
-            intervalMs = AppConstants.DEFAULT_PING_INTERVAL_MS,
-            manualRefreshTrigger = pingTrigger
-        ).collect { status ->
-            pingStatus = status
+    var lastToastServerUri by remember { mutableStateOf(tokenManager.getServerUri().orEmpty()) }
+    LaunchedEffect(networkState.serverUri) {
+        val updatedUri = networkState.serverUri
+        if (updatedUri.isNotBlank() && lastToastServerUri.isNotBlank() && !updatedUri.equals(lastToastServerUri, ignoreCase = true)) {
+            AaxionToast.success("Connected server IP: $updatedUri")
+        }
+        if (updatedUri.isNotBlank()) {
+            lastToastServerUri = updatedUri
+        }
+    }
+
+    fun switchServerUri(targetUri: String, serverName: String = "") {
+        val cleanTarget = targetUri.trim()
+        if (cleanTarget.isBlank() || networkState.isSwitchingServer) return
+        appScope.launch {
+            val status = networkManager.switchServerUri(cleanTarget, serverName, requireAuthVerification = true)
+            if (status.isReachable) {
+                AaxionToast.success("Switched server to ${status.serverUri}")
+            } else {
+                AaxionToast.error(status.errorMessage ?: "Unable to reach or authenticate $cleanTarget")
+            }
+        }
+    }
+
+    fun resolveServerViaMdns(manual: Boolean) {
+        if (networkState.isScanningLan) return
+        appScope.launch {
+            val resolved = networkManager.discoverAndSwitchBestIp(manual = manual)
+            if (resolved != null && manual) {
+                AaxionToast.show("Verified server via _aaxion._tcp: ${resolved.server.uri}")
+            } else if (resolved == null && manual) {
+                AaxionToast.warning("No matching _aaxion._tcp server found on LAN")
+            }
         }
     }
 
@@ -337,6 +385,7 @@ fun main() = application {
     var driveSearchFocused by remember { mutableStateOf(false) }
     var drivePathFocused by remember { mutableStateOf(false) }
     var musicTypingFocused by remember { mutableStateOf(false) }
+    var networkTypingFocused by remember { mutableStateOf(false) }
     var driveHasOpenOverlay by remember { mutableStateOf(false) }
     var driveOpenSelectedTrigger by remember { mutableStateOf(0) }
     var driveEditPathTrigger by remember { mutableStateOf(0) }
@@ -534,7 +583,7 @@ fun main() = application {
                 if (isAudioSessionActive && (
                         (modCtrlOrMeta && keyEvent.key == Key.I) ||
                             (!modCtrlOrMeta && !keyEvent.isAltPressed && keyEvent.key == Key.I &&
-                                !driveSearchFocused && !drivePathFocused && !musicTypingFocused &&
+                                !driveSearchFocused && !drivePathFocused && !musicTypingFocused && !networkTypingFocused &&
                                 activeTab != DesktopNavTab.SETTINGS)
                         )
                 ) {
@@ -549,6 +598,7 @@ fun main() = application {
                         Key.Four -> if (watchLibraryManager.isConfigured()) DesktopNavTab.MEDIA_HUB else null
                         Key.Five -> DesktopNavTab.STORAGE
                         Key.Six -> DesktopNavTab.SETTINGS
+                        Key.Seven -> DesktopNavTab.NETWORK
                         else -> null
                     }
                     if (tabTarget != null) {
@@ -784,7 +834,7 @@ fun main() = application {
                         activeTab = activeTab,
                         lastNonMusicTab = lastNonMusicTab,
                         onSelectTab = ::selectTab,
-                        pingStatus = pingStatus,
+                        networkState = networkState,
                         preferencesStore = preferencesStore,
                         driveViewModel = driveViewModel,
                         musicViewModel = musicViewModel,
@@ -803,13 +853,25 @@ fun main() = application {
                         onDriveSearchFocusChanged = { driveSearchFocused = it },
                         onDrivePathEditFocusChanged = { drivePathFocused = it },
                         onMusicTypingFocusChanged = { musicTypingFocused = it },
+                        onNetworkTypingFocusChanged = { networkTypingFocused = it },
                         isMusicImmersiveOpen = isMusicImmersiveOpen,
                         onOpenImmersiveMusic = { isMusicImmersiveOpen = true },
                         onDriveOverlayOpenChanged = { driveHasOpenOverlay = it },
                         onSelectAccent = { preferencesStore.setAccentTheme(it) },
+                        onDiscoverLanServer = { resolveServerViaMdns(manual = true) },
+                        onCheckAllIps = {
+                            appScope.launch {
+                                networkManager.checkAndRankAllIps(autoSwitchIfNeeded = true)
+                            }
+                        },
+                        onSwitchServerUri = { uri, name -> switchServerUri(uri, name) },
+                        onSaveTunnelUri = { raw -> networkManager.setTunnelServerUri(raw) },
                         onRefreshPing = {
-                            pingStatus = null
-                            pingTrigger.tryEmit(Unit)
+                            val wasUnreachable = networkState.isReachable == false
+                            networkManager.requestPingRefresh()
+                            if (wasUnreachable && networkState.isLan) {
+                                resolveServerViaMdns(manual = false)
+                            }
                         },
                         onLogout = {
                             videoController.closePlayer()
@@ -914,7 +976,7 @@ private fun AaxionDesktopShell(
     activeTab: DesktopNavTab,
     lastNonMusicTab: DesktopNavTab,
     onSelectTab: (DesktopNavTab) -> Unit,
-    pingStatus: ServerPingStatus?,
+    networkState: NetworkGlobalState,
     preferencesStore: PreferencesStore,
     driveViewModel: DriveViewModel,
     musicViewModel: MusicViewModel,
@@ -933,14 +995,21 @@ private fun AaxionDesktopShell(
     onDriveSearchFocusChanged: (Boolean) -> Unit,
     onDrivePathEditFocusChanged: (Boolean) -> Unit,
     onMusicTypingFocusChanged: (Boolean) -> Unit,
+    onNetworkTypingFocusChanged: (Boolean) -> Unit,
     isMusicImmersiveOpen: Boolean,
     onOpenImmersiveMusic: () -> Unit,
     onDriveOverlayOpenChanged: (Boolean) -> Unit,
     onSelectAccent: (AccentTheme) -> Unit,
+    onDiscoverLanServer: () -> Unit,
+    onCheckAllIps: () -> Unit,
+    onSwitchServerUri: (String, String) -> Unit,
+    onSaveTunnelUri: (String) -> Unit,
     onRefreshPing: () -> Unit,
     onLogout: () -> Unit
 ) {
     val accent = AaxionTheme.accent
+    val pingStatus = networkState.pingStatus
+    val isDiscoveringLanServer = networkState.isScanningLan
     val prefs by preferencesStore.preferences.collectAsState()
     val storageInfo by driveViewModel.storageInfo.collectAsState()
     val isStorageLoading by driveViewModel.isStorageLoading.collectAsState()
@@ -1010,7 +1079,15 @@ private fun AaxionDesktopShell(
                 val pageBranding = remember(activeTab, accent) {
                     resolveAaxionPageBranding(currentTab = activeTab.brandIndex, accentColor = accent)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(CornerRadiusPill))
+                        .pointerHand()
+                        .clickable { onSelectTab(DesktopNavTab.NETWORK) }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                ) {
                     Crossfade(
                         targetState = pageBranding.iconAsset,
                         label = "sidebar_brand_icon"
@@ -1032,7 +1109,12 @@ private fun AaxionDesktopShell(
                             primaryFontSize = 14.5.sp,
                             suffixFontSize = 13.5.sp
                         )
-                        Text("v${AppConstants.VERSION_NAME} • ${AppConstants.VERSION_CODENAME}", color = TextTertiary, fontSize = 10.sp, fontFamily = JetBrainsMono)
+                        Text(
+                            text = "v${AppConstants.VERSION_NAME} • ${AppConstants.VERSION_CODENAME}",
+                            color = TextTertiary,
+                            fontSize = 10.sp,
+                            fontFamily = JetBrainsMono
+                        )
                     }
                 }
 
@@ -1146,76 +1228,14 @@ private fun AaxionDesktopShell(
 
                 SidebarUploadTile(uploadManager = uploadManager)
 
-                // Connection Status & Logout Card
-                ActionSectionCard {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            val (statusColor, statusText) = when {
-                                pingStatus == null -> AccentAmber to "Checking"
-                                pingStatus.isReachable -> AccentEmerald to "${pingStatus.latencyMs ?: 1} ms"
-                                else -> AaxionDanger to "Offline"
-                            }
-                            val statusTooltip = when {
-                                pingStatus == null -> "Pinging server..."
-                                pingStatus.isReachable -> "Online (${pingStatus.latencyMs ?: 1} ms) • Click refresh to re-ping"
-                                else -> "Offline (${pingStatus.errorMessage ?: "Unreachable"}) • Click refresh to retry"
-                            }
-                            AaxionTooltip(text = statusTooltip) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(statusColor))
-                                    Text(statusText, color = statusColor, style = MonoSmall)
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(CornerRadiusSmall))
-                                            .background((if (isLan) AccentEmerald else accent).copy(alpha = 0.15f))
-                                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isLan) "LAN" else "TUNNEL",
-                                            color = if (isLan) AccentEmerald else accent,
-                                            fontSize = 9.sp,
-                                            fontFamily = JetBrainsMono,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                            AaxionTooltip(text = "Refresh server status") {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Ping server",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(15.dp).clip(CircleShape).pointerHand().clickable(onClick = onRefreshPing)
-                                )
-                            }
-                        }
-
-                        if (pingStatus != null && !pingStatus.isReachable && !pingStatus.errorMessage.isNullOrBlank()) {
-                            Text(
-                                text = pingStatus.errorMessage.orEmpty(),
-                                color = AaxionDanger,
-                                fontSize = 10.sp,
-                                fontFamily = JetBrainsMono,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Text(session.serverUri, color = TextPrimary, style = MonoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            GlassTonalButton(
-                                text = "Sign Out",
-                                icon = Icons.AutoMirrored.Filled.Logout,
-                                onClick = onLogout,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
+                SidebarSignOutFooter(
+                    session = session,
+                    networkState = networkState,
+                    onDiscoverLanServer = onDiscoverLanServer,
+                    onRefreshPing = onRefreshPing,
+                    onOpenNetworkManager = { onSelectTab(DesktopNavTab.NETWORK) },
+                    onLogout = onLogout
+                )
             }
         }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -1358,7 +1378,25 @@ private fun AaxionDesktopShell(
                                 driveViewModel.navigateTo(mountPath)
                             }
                         )
-                        DesktopNavTab.SETTINGS -> SettingsScreen(preferencesStore = preferencesStore)
+                        DesktopNavTab.SETTINGS -> SettingsScreen(
+                            preferencesStore = preferencesStore,
+                            currentServerUri = session.serverUri,
+                            isServerReachable = networkState.isReachable,
+                            isDiscoveringLanServer = isDiscoveringLanServer,
+                            onDiscoverLanServer = onDiscoverLanServer,
+                            onSaveTunnelUri = onSaveTunnelUri
+                        )
+                        DesktopNavTab.NETWORK -> NetworkManagerScreen(
+                            session = session,
+                            networkState = networkState,
+                            preferencesStore = preferencesStore,
+                            onRefreshPing = onRefreshPing,
+                            onDiscoverLanServer = onDiscoverLanServer,
+                            onCheckAllIps = onCheckAllIps,
+                            onSwitchServerUri = onSwitchServerUri,
+                            onTypingFocusChanged = onNetworkTypingFocusChanged,
+                            onSaveTunnelUri = onSaveTunnelUri
+                        )
                 }
             }
 

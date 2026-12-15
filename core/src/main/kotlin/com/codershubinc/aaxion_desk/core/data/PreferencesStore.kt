@@ -20,6 +20,7 @@ data class SavedServerProfile(
 
 data class DesktopPreferences(
     @SerializedName("server_uri") val serverUri: String = "",
+    @SerializedName("tunnel_server_uri") val tunnelServerUri: String = "",
     @SerializedName("saved_servers") val savedServers: List<SavedServerProfile> = emptyList(),
     @SerializedName("accent_theme_id") val accentThemeId: String = AccentTheme.SAPPHIRE_BLUE.id,
     @SerializedName("icon_pack_theme_id") val iconPackThemeId: String = IconPackTheme.MINIMAL_ROUNDED.id,
@@ -70,6 +71,28 @@ class PreferencesStore(
     fun setServerUri(uri: String) {
         val clean = uri.trim().trimEnd('/')
         update { it.copy(serverUri = clean) }
+    }
+
+    fun setTunnelServerUri(uri: String): String {
+        val normalized = normalizeTunnelUri(uri)
+        update { it.copy(tunnelServerUri = normalized) }
+        return normalized
+    }
+
+    companion object {
+        fun normalizeTunnelUri(raw: String): String {
+            val trimmed = raw.trim().trimEnd('/')
+            if (trimmed.isBlank()) return ""
+            return if (trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true)
+            ) {
+                trimmed
+            } else {
+                val host = trimmed.substringBefore("/").substringBefore(":").lowercase()
+                val isLocal = host == "localhost" || host == "127.0.0.1" || host.startsWith("192.168.") || host.startsWith("10.")
+                if (isLocal) "http://$trimmed" else "https://$trimmed"
+            }
+        }
     }
 
     fun saveServerProfile(uri: String, name: String = "", connectedAtMs: Long = System.currentTimeMillis()) {
@@ -143,6 +166,7 @@ class PreferencesStore(
 
     private fun DesktopPreferences.sanitize(): DesktopPreferences = copy(
         serverUri = serverUri.orEmpty(),
+        tunnelServerUri = normalizeTunnelUri(tunnelServerUri.orEmpty()),
         savedServers = savedServers.orEmpty(),
         accentThemeId = accentThemeId.ifBlank { AccentTheme.SAPPHIRE_BLUE.id },
         iconPackThemeId = iconPackThemeId.ifBlank { IconPackTheme.MINIMAL_ROUNDED.id },

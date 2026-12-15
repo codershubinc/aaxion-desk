@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -50,7 +51,9 @@ import com.codershubinc.aaxion_desk.core.data.PreferencesStore
 import com.codershubinc.aaxion_desk.core.model.AccentTheme
 import com.codershubinc.aaxion_desk.core.model.IconPackTheme
 import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
+import com.codershubinc.aaxion_desk.core.network.NetworkRouting
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
+import com.codershubinc.aaxion_desk.ui.designsystem.AaxionDynamicBrandWordmark
 import com.codershubinc.aaxion_desk.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_desk.ui.designsystem.ActionCardDivider
 import com.codershubinc.aaxion_desk.ui.designsystem.ActionSectionCard
@@ -58,8 +61,10 @@ import com.codershubinc.aaxion_desk.ui.designsystem.DesktopPlatformActions
 import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
 import com.codershubinc.aaxion_desk.ui.designsystem.components.AaxionBrandIcon
 import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.AccentAmber
+import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
 import com.codershubinc.aaxion_desk.ui.theme.GlassHairline
@@ -76,7 +81,12 @@ import java.nio.file.Path
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
-    preferencesStore: PreferencesStore
+    preferencesStore: PreferencesStore,
+    currentServerUri: String = "",
+    isServerReachable: Boolean? = null,
+    isDiscoveringLanServer: Boolean = false,
+    onDiscoverLanServer: (() -> Unit)? = null,
+    onSaveTunnelUri: ((String) -> Unit)? = null
 ) {
     val prefs by preferencesStore.preferences.collectAsState()
     val accent = AaxionTheme.accent
@@ -84,6 +94,7 @@ fun SettingsScreen(
     var omdbInput by remember(prefs.omdbApiKey) { mutableStateOf(prefs.omdbApiKey) }
     var wlUrlInput by remember(prefs.watchLibraryBaseUrl) { mutableStateOf(prefs.watchLibraryBaseUrl) }
     var wlKeyInput by remember(prefs.watchLibraryApiKey) { mutableStateOf(prefs.watchLibraryApiKey) }
+    var tunnelInput by remember(prefs.tunnelServerUri) { mutableStateOf(prefs.tunnelServerUri) }
 
     Column(
         modifier = Modifier
@@ -239,16 +250,16 @@ fun SettingsScreen(
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("ABOUT & DESKTOP DIRECTORIES", color = TextTertiary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            AaxionBrandIcon(size = 42.dp, accent = accent)
-                            Column {
-                                Text(
-                                    text = "${AppConstants.APP_NAME} — v${AppConstants.VERSION_NAME}",
-                                    color = TextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
+                            AaxionBrandIcon(size = 44.dp, accent = accent)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                AaxionDynamicBrandWordmark(
+                                    suffix = "about",
+                                    suffixColor = TextSecondary,
+                                    primaryFontSize = 15.sp,
+                                    suffixFontSize = 14.sp
                                 )
                                 Text(
-                                    text = "Build ${AppConstants.VERSION_CODE} • ${AppConstants.VERSION_CODENAME} • ${AppConstants.MAINTAINER}",
+                                    text = "v${AppConstants.VERSION_NAME} • Build ${AppConstants.VERSION_CODE} • ${AppConstants.VERSION_CODENAME} • ${AppConstants.MAINTAINER}",
                                     color = accent,
                                     fontFamily = JetBrainsMono,
                                     fontSize = 11.sp
@@ -262,11 +273,105 @@ fun SettingsScreen(
                 }
             }
 
-            // Right Column: OMDB + Watch Library + Keyboard Shortcuts
+            // Right Column: Server Discovery + OMDB + Watch Library + Keyboard Shortcuts
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (currentServerUri.isNotBlank() && onDiscoverLanServer != null) {
+                    val isLan = NetworkRouting.isLocalConnection(currentServerUri)
+                    ActionSectionCard {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("SERVER DISCOVERY (_aaxion._tcp)", color = TextTertiary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                                val (statusText, statusColor) = when (isServerReachable) {
+                                    true -> "ONLINE" to AccentEmerald
+                                    false -> "OFFLINE" to AaxionDanger
+                                    null -> "CHECKING" to AccentAmber
+                                }
+                                Text(
+                                    text = "$statusText • ${if (isLan) "LAN" else "TUNNEL"}",
+                                    color = statusColor,
+                                    fontFamily = JetBrainsMono,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = currentServerUri,
+                                color = TextPrimary,
+                                style = MonoSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Automatically resolves updated LAN IP addresses via _aaxion._tcp.local. when unreachable.",
+                                color = TextSecondary,
+                                fontSize = 11.5.sp
+                            )
+                            GlassTonalButton(
+                                text = if (isDiscoveringLanServer) "Scanning _aaxion._tcp..." else "Discover Server IP (_aaxion._tcp)",
+                                icon = Icons.Default.Radar,
+                                accentColor = accent,
+                                isPrimary = true,
+                                onClick = { if (!isDiscoveringLanServer) onDiscoverLanServer() }
+                            )
+                            ActionCardDivider()
+                            Text("FALLBACK TUNNEL URI", color = TextTertiary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                            Text(
+                                "Fallback remote URL (e.g. Cloudflare Tunnel) used when LAN is unreachable and for remote file sharing.",
+                                color = TextSecondary,
+                                fontSize = 11.5.sp
+                            )
+                            SettingsTextField(
+                                value = tunnelInput,
+                                onValueChange = { tunnelInput = it },
+                                placeholder = "https://your-server.trycloudflare.com",
+                                accentColor = accent
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                GlassTonalButton(
+                                    text = "Save Tunnel URI",
+                                    icon = Icons.Default.Save,
+                                    accentColor = accent,
+                                    isPrimary = true,
+                                    onClick = {
+                                        if (onSaveTunnelUri != null) {
+                                            onSaveTunnelUri(tunnelInput)
+                                        } else {
+                                            preferencesStore.setTunnelServerUri(tunnelInput)
+                                        }
+                                        if (tunnelInput.isBlank()) {
+                                            AaxionToast.show("Cleared fallback tunnel URI")
+                                        } else {
+                                            AaxionToast.success("Fallback tunnel URI saved")
+                                        }
+                                    }
+                                )
+                                if (prefs.tunnelServerUri.isNotBlank()) {
+                                    GlassTonalButton(
+                                        text = "Clear",
+                                        icon = Icons.Default.DeleteSweep,
+                                        onClick = {
+                                            tunnelInput = ""
+                                            if (onSaveTunnelUri != null) {
+                                                onSaveTunnelUri("")
+                                            } else {
+                                                preferencesStore.setTunnelServerUri("")
+                                            }
+                                            AaxionToast.show("Cleared fallback tunnel URI")
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 ActionSectionCard {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("OMDB METADATA API", color = TextTertiary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
@@ -339,7 +444,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("KEYBOARD & MOUSE SHORTCUTS", color = TextTertiary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                         ShortcutHintRow("F11", "Toggle fullscreen window (without titlebar)")
-                        ShortcutHintRow("Ctrl + 1..6", "Switch workspace tabs")
+                        ShortcutHintRow("Ctrl + 1..7", "Switch workspace tabs")
                         ShortcutHintRow("Double Click / Enter", "Open selected item (Double-click mode)")
                         ShortcutHintRow("Ctrl+Click / Shift+Click / Drag", "Toggle, range, or marquee-select")
                         ShortcutHintRow("Arrows / Shift + Arrows", "Move focus or extend range selection")
