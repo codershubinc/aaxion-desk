@@ -2,6 +2,7 @@ package com.codershubinc.aaxion_desk.core.media.video
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.codershubinc.aaxion_desk.core.data.OmdbMediaItem
+import com.codershubinc.aaxion_desk.core.data.PreferencesStore
 import com.codershubinc.aaxion_desk.core.data.TokenManager
 import com.codershubinc.aaxion_desk.core.data.VideoMetadataCacheDb
 import com.codershubinc.aaxion_desk.core.external.watchlibrary.WatchLibraryManager
@@ -9,6 +10,7 @@ import com.codershubinc.aaxion_desk.core.media.MediaTitleParser
 import com.codershubinc.aaxion_desk.core.media.RecentMediaItem
 import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
 import com.codershubinc.aaxion_desk.core.media.engine.AaxionMediaEngine
+import com.codershubinc.aaxion_desk.core.media.engine.AudioTelemetrySnapshot
 import com.codershubinc.aaxion_desk.core.media.engine.MediaPlaybackOwner
 import com.codershubinc.aaxion_desk.core.media.mediasession.DesktopMediaSessionManager
 import com.codershubinc.aaxion_desk.core.media.mediasession.MediaSessionCallbacks
@@ -21,6 +23,7 @@ import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.AspectRatio
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.EpisodeItem
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.PlaybackSpeed
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.VlcPlayerState
+import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.util.TrackPreferenceManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,6 +51,7 @@ class VideoPlayerController(
     private val recentPlaybackManager: RecentPlaybackManager? = null,
     private val tokenManager: TokenManager? = null,
     private val mediaSessionManager: DesktopMediaSessionManager? = null,
+    private val preferencesStore: PreferencesStore? = null,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 ) {
     companion object {
@@ -92,6 +96,11 @@ class VideoPlayerController(
     private var pendingSidecarSubtitles: List<Pair<String, String>> = emptyList()
     private var attachedSidecarForPath: String? = null
     private var hasAutoScrobbled50 = false
+    private var userSelectedAudioId: Int? = null
+    private var userSelectedSubtitleId: Int? = null
+    private var hasAutoAppliedAudio = false
+    private var hasAutoAppliedSubtitles = false
+    private var lastAutoCheckedSubCount = -1
     private var currentVideoMetaSubtitle: String = "Aaxion Video"
     private var currentVideoMetaAlbum: String = "Aaxion Library"
     private var currentVideoMetaArtworkUrl: String? = null
@@ -168,7 +177,12 @@ class VideoPlayerController(
             override fun onError(owner: MediaPlaybackOwner, message: String) {
                 if (!_isPlayerOpen.value) return
                 _uiState.update { it.copy(isPlaying = false, isBuffering = false, errorMessage = message) }
-                mediaSessionManager?.clear()
+                userSelectedAudioId = null
+        userSelectedSubtitleId = null
+        hasAutoAppliedAudio = false
+        hasAutoAppliedSubtitles = false
+        lastAutoCheckedSubCount = -1
+        mediaSessionManager?.clear()
             }
 
             override fun onVideoDimensionsChanged(width: Int, height: Int) {
@@ -221,6 +235,11 @@ class VideoPlayerController(
 
         _currentStreamUrl.value = streamUrl
         hasAutoScrobbled50 = false
+        userSelectedAudioId = null
+        userSelectedSubtitleId = null
+        hasAutoAppliedAudio = false
+        hasAutoAppliedSubtitles = false
+        lastAutoCheckedSubCount = -1
         mediaEngine.clearVideoFrame()
         _isPlayerOpen.value = true
 
@@ -375,12 +394,34 @@ class VideoPlayerController(
     }
 
     fun selectAudioTrack(trackId: Int) {
+        userSelectedAudioId = trackId
         mediaEngine.selectAudioTrack(trackId)
+        val selectedTrack = _uiState.value.audioTracks.firstOrNull { it.id == trackId }
+            ?: mediaEngine.readTrackTelemetry().audioTracks.firstOrNull { it.id == trackId }
+        if (trackId != -1 && selectedTrack != null) {
+            preferencesStore?.let { store ->
+                TrackPreferenceManager.setPreferredAudio(store, selectedTrack.name)
+            }
+        }
         refreshTracks()
     }
 
     fun selectSubtitleTrack(trackId: Int) {
+        userSelectedSubtitleId = trackId
         mediaEngine.selectSubtitleTrack(trackId)
+        preferencesStore?.let { store ->
+            if (trackId == -1) {
+                TrackPreferenceManager.disableSubtitles(store)
+            } else {
+                val selectedTrack = _uiState.value.subtitleTracks.firstOrNull { it.id == trackId }
+                    ?: mediaEngine.readTrackTelemetry().subtitleTracks.firstOrNull { it.id == trackId }
+                if (selectedTrack != null) {
+                    TrackPreferenceManager.setPreferredSubtitle(store, selectedTrack.name)
+                } else {
+                    TrackPreferenceManager.setSubtitlesEnabled(store, true)
+                }
+            }
+        }
         refreshTracks()
     }
 
@@ -435,6 +476,11 @@ class VideoPlayerController(
         currentStreamBuilder = null
         pendingSidecarSubtitles = emptyList()
         attachedSidecarForPath = null
+        userSelectedAudioId = null
+        userSelectedSubtitleId = null
+        hasAutoAppliedAudio = false
+        hasAutoAppliedSubtitles = false
+        lastAutoCheckedSubCount = -1
         mediaSessionManager?.clear()
     }
 
@@ -496,10 +542,22 @@ class VideoPlayerController(
 
     private fun attachFirstSidecarSubtitle(rawPath: String) {
         if (attachedSidecarForPath == rawPath) return
-        val firstSub = pendingSidecarSubtitles.firstOrNull() ?: return
+        if (pendingSidecarSubtitles.isEmpty()) return
+        val store = preferencesStore
+        val preferredSub = if (store != null && TrackPreferenceManager.areSubtitlesEnabled(store)) {
+            val prefLang = TrackPreferenceManager.getPreferredSubtitleLanguage(store)
+            val prefRaw = TrackPreferenceManager.getPreferredSubtitleRawName(store)
+            pendingSidecarSubtitles.firstOrNull { (name, _) ->
+                (!prefRaw.isNullOrBlank() && name.equals(prefRaw, ignoreCase = true)) ||
+                    (!prefLang.isNullOrBlank() && TrackPreferenceManager.normalizeLanguage(name) == prefLang)
+            }
+        } else {
+            null
+        }
+        val chosenSub = preferredSub ?: pendingSidecarSubtitles.firstOrNull() ?: return
         attachedSidecarForPath = rawPath
         scope.launch {
-            mediaEngine.attachSubtitleUri(firstSub.second)
+            mediaEngine.attachSubtitleUri(chosenSub.second)
             _uiState.update { it.copy(loadedSidecarSubtitles = pendingSidecarSubtitles.map { sub -> sub.first }) }
             delay(350)
             refreshTracks()
@@ -536,14 +594,95 @@ class VideoPlayerController(
 
     private fun refreshTracks() {
         val telemetry = mediaEngine.readTrackTelemetry()
+        val (activeAudioId, activeSubId) = resolveAndApplyTrackSelection(telemetry)
         _uiState.update {
             it.copy(
-                audioTracks = telemetry.audioTracks,
-                selectedAudioTrackId = telemetry.selectedAudioTrackId,
-                subtitleTracks = telemetry.subtitleTracks,
-                selectedSubtitleTrackId = telemetry.selectedSubtitleTrackId
+                audioTracks = telemetry.audioTracks.map { track -> track.copy(isSelected = track.id == activeAudioId) },
+                selectedAudioTrackId = activeAudioId,
+                subtitleTracks = telemetry.subtitleTracks.map { track -> track.copy(isSelected = track.id == activeSubId) },
+                selectedSubtitleTrackId = activeSubId
             )
         }
+    }
+
+    internal fun resolveAndApplyTrackSelection(telemetry: AudioTelemetrySnapshot): Pair<Int, Int> {
+        val actualAudio = telemetry.audioTracks.filter { it.id != -1 }
+        val actualSubs = telemetry.subtitleTracks.filter { it.id != -1 }
+        val store = preferencesStore
+
+        // 1. Audio track selection & persistence
+        var activeAudioId = userSelectedAudioId
+        if (activeAudioId != null) {
+            if (actualAudio.any { it.id == activeAudioId }) {
+                if (telemetry.selectedAudioTrackId != activeAudioId) {
+                    mediaEngine.selectAudioTrack(activeAudioId)
+                }
+            } else {
+                activeAudioId = telemetry.selectedAudioTrackId
+            }
+        } else if (!hasAutoAppliedAudio && actualAudio.isNotEmpty() && store != null) {
+            val prefLang = TrackPreferenceManager.getPreferredAudioLanguage(store)
+            val prefRaw = TrackPreferenceManager.getPreferredAudioRawName(store)
+            val matchedAudio = TrackPreferenceManager.matchAudioTrack(actualAudio, prefLang, prefRaw)
+            activeAudioId = if (matchedAudio != null) {
+                if (telemetry.selectedAudioTrackId != matchedAudio.id) {
+                    mediaEngine.selectAudioTrack(matchedAudio.id)
+                }
+                matchedAudio.id
+            } else {
+                telemetry.selectedAudioTrackId
+            }
+            hasAutoAppliedAudio = true
+        } else {
+            activeAudioId = telemetry.selectedAudioTrackId
+        }
+
+        // 2. Subtitle track selection & persistence
+        var activeSubId = userSelectedSubtitleId
+        if (activeSubId != null) {
+            if (activeSubId == -1) {
+                if (telemetry.selectedSubtitleTrackId != -1) {
+                    mediaEngine.selectSubtitleTrack(-1)
+                }
+            } else if (actualSubs.any { it.id == activeSubId }) {
+                if (telemetry.selectedSubtitleTrackId != activeSubId) {
+                    mediaEngine.selectSubtitleTrack(activeSubId)
+                }
+            } else {
+                activeSubId = telemetry.selectedSubtitleTrackId
+            }
+        } else if (store != null && TrackPreferenceManager.hasExplicitSubtitlePreference(store)) {
+            if (!TrackPreferenceManager.areSubtitlesEnabled(store)) {
+                if (telemetry.selectedSubtitleTrackId != -1) {
+                    mediaEngine.selectSubtitleTrack(-1)
+                }
+                activeSubId = -1
+                hasAutoAppliedSubtitles = true
+            } else if (actualSubs.isNotEmpty() && (!hasAutoAppliedSubtitles || actualSubs.size != lastAutoCheckedSubCount)) {
+                lastAutoCheckedSubCount = actualSubs.size
+                val prefLang = TrackPreferenceManager.getPreferredSubtitleLanguage(store)
+                val prefRaw = TrackPreferenceManager.getPreferredSubtitleRawName(store)
+                val matchedSub = TrackPreferenceManager.matchSubtitleTrack(actualSubs, prefLang, prefRaw)
+                activeSubId = if (matchedSub != null) {
+                    if (telemetry.selectedSubtitleTrackId != matchedSub.id) {
+                        mediaEngine.selectSubtitleTrack(matchedSub.id)
+                    }
+                    hasAutoAppliedSubtitles = true
+                    matchedSub.id
+                } else {
+                    telemetry.selectedSubtitleTrackId
+                }
+            } else {
+                activeSubId = telemetry.selectedSubtitleTrackId
+            }
+        } else {
+            activeSubId = telemetry.selectedSubtitleTrackId
+            if (actualSubs.isNotEmpty()) {
+                hasAutoAppliedSubtitles = true
+            }
+        }
+
+        return activeAudioId to activeSubId
     }
 
     private fun startVideoProgressMonitor(

@@ -31,7 +31,12 @@ data class DesktopPreferences(
     @SerializedName("watch_library_blocklist_titles") val watchLibraryBlocklistTitles: Set<String> = emptySet(),
     @SerializedName("directory_types") val directoryTypes: Map<String, String> = emptyMap(),
     @SerializedName("drive_view_mode") val driveViewMode: String = "GRID",
-    @SerializedName("drive_open_mode") val driveOpenMode: String = "DOUBLE_CLICK"
+    @SerializedName("drive_open_mode") val driveOpenMode: String = "DOUBLE_CLICK",
+    @SerializedName("preferred_audio_lang") val preferredAudioLang: String? = null,
+    @SerializedName("preferred_audio_raw_name") val preferredAudioRawName: String? = null,
+    @SerializedName("preferred_subtitle_lang") val preferredSubtitleLang: String? = null,
+    @SerializedName("preferred_subtitle_raw_name") val preferredSubtitleRawName: String? = null,
+    @SerializedName("subtitles_enabled") val subtitlesEnabled: Boolean? = null
 ) {
     val accentTheme: AccentTheme
         get() = AccentTheme.fromId(accentThemeId)
@@ -142,6 +147,45 @@ class PreferencesStore(
         update { it.copy(driveOpenMode = if (enabled) "DOUBLE_CLICK" else "SINGLE_CLICK") }
     }
 
+    fun setPreferredAudioTrack(canonicalLang: String, rawTrackName: String) {
+        val cleanLang = canonicalLang.trim().takeIf { it.isNotBlank() }
+        val cleanRaw = rawTrackName.trim().takeIf { it.isNotBlank() }
+        update {
+            it.copy(
+                preferredAudioLang = cleanLang,
+                preferredAudioRawName = cleanRaw
+            )
+        }
+    }
+
+    fun setPreferredSubtitleTrack(canonicalLang: String, rawTrackName: String) {
+        val cleanLang = canonicalLang.trim().takeIf { it.isNotBlank() }
+        val cleanRaw = rawTrackName.trim().takeIf { it.isNotBlank() }
+        update {
+            it.copy(
+                subtitlesEnabled = true,
+                preferredSubtitleLang = cleanLang,
+                preferredSubtitleRawName = cleanRaw
+            )
+        }
+    }
+
+    fun setSubtitlesEnabled(enabled: Boolean) {
+        update { it.copy(subtitlesEnabled = enabled) }
+    }
+
+    fun clearTrackPreferences() {
+        update {
+            it.copy(
+                preferredAudioLang = null,
+                preferredAudioRawName = null,
+                preferredSubtitleLang = null,
+                preferredSubtitleRawName = null,
+                subtitlesEnabled = null
+            )
+        }
+    }
+
     private fun loadFromDisk(): DesktopPreferences {
         return try {
             if (!Files.exists(filePath)) return DesktopPreferences()
@@ -177,7 +221,11 @@ class PreferencesStore(
         watchLibraryBlocklistTitles = watchLibraryBlocklistTitles.orEmpty(),
         directoryTypes = directoryTypes.orEmpty(),
         driveViewMode = driveViewMode.ifBlank { "GRID" },
-        driveOpenMode = driveOpenMode.orEmpty().ifBlank { "DOUBLE_CLICK" }
+        driveOpenMode = driveOpenMode.orEmpty().ifBlank { "DOUBLE_CLICK" },
+        preferredAudioLang = preferredAudioLang?.trim()?.takeIf { it.isNotBlank() },
+        preferredAudioRawName = preferredAudioRawName?.trim()?.takeIf { it.isNotBlank() },
+        preferredSubtitleLang = preferredSubtitleLang?.trim()?.takeIf { it.isNotBlank() },
+        preferredSubtitleRawName = preferredSubtitleRawName?.trim()?.takeIf { it.isNotBlank() }
     )
 
     fun isWatchLibraryConfigured(): Boolean =
