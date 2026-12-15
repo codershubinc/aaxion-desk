@@ -136,6 +136,19 @@ class MusicQueueHandler {
         return snapshot
     }
 
+    fun updateTrackSubsPath(trackId: Long, subsPath: String): QueueSnapshot {
+        if (subsPath.isBlank()) return snapshot
+        unshuffledQueue = unshuffledQueue.map { item ->
+            if (item.id == trackId) item.copy(subsPath = subsPath) else item
+        }
+        snapshot = snapshot.copy(
+            queue = snapshot.queue.map { item ->
+                if (item.id == trackId) item.copy(subsPath = subsPath) else item
+            }
+        )
+        return snapshot
+    }
+
     fun clear() {
         unshuffledQueue = emptyList()
         snapshot = QueueSnapshot()

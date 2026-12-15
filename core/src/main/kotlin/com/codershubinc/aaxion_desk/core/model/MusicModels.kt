@@ -12,6 +12,7 @@ data class MusicTrack(
     @SerializedName("filePath") val filePath: String,
     @SerializedName("ytUri") val ytUri: String,
     @SerializedName("imagePath") val imagePath: String,
+    @SerializedName("subsPath") val subsPath: String = "",
     @SerializedName("size") val size: Long,
     @SerializedName("createdAt") val createdAt: String
 ) {
@@ -37,6 +38,17 @@ data class MusicTrack(
     val displayArtist: String
         get() = artist.ifBlank { "Unknown Artist" }
 }
+
+data class MusicSubsResponse(
+    @SerializedName("trackId") val trackId: Long? = null,
+    @SerializedName("videoId") val videoId: String? = null,
+    @SerializedName("language") val language: String = "",
+    @SerializedName("format") val format: String = "vtt",
+    @SerializedName("subsPath") val subsPath: String = "",
+    @SerializedName("streamUrl") val streamUrl: String = "",
+    @SerializedName("downloadUrl") val downloadUrl: String = "",
+    @SerializedName("cached") val cached: Boolean = false
+)
 
 data class AddTrackResponse(
     @SerializedName("status") val status: String,

@@ -28,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,13 +53,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerController
+import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitlesRepository
+import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitlesState
 import com.codershubinc.aaxion_desk.ui.designsystem.loadRemoteImageBitmap
 import com.codershubinc.aaxion_desk.ui.theme.AaxionBg
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_desk.ui.theme.StageDeepBlueFallback
 import com.codershubinc.aaxion_desk.ui.theme.StageSkyTealFallback
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private val MUSIC_SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f)
@@ -66,13 +71,15 @@ private val MUSIC_SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f)
 @Composable
 fun MusicImmersiveOverlay(
     controller: MusicPlayerController,
+    subtitlesRepository: MusicSubtitlesRepository? = null,
     isFullscreen: Boolean,
     showQueue: Boolean,
     onToggleQueue: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onCollapse: () -> Unit,
     onStop: () -> Unit,
-    onQueueSearchFocusChanged: (Boolean) -> Unit = {}
+    onQueueSearchFocusChanged: (Boolean) -> Unit = {},
+    onSubsPathUpdated: (Long, String) -> Unit = { _, _ -> }
 ) {
     // Separate static stage metadata from frequent currentPositionMs emissions so ticks only update
     // leaf timestamp text nodes and cached Draw-phase waveform geometry.
@@ -125,6 +132,60 @@ fun MusicImmersiveOverlay(
     var isQueueSearchOpen by remember { mutableStateOf(false) }
     var queueSearchQuery by remember { mutableStateOf("") }
     var isQueueSearchFocused by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(true) }
+    var subtitlesState by remember { mutableStateOf<MusicSubtitlesState>(MusicSubtitlesState.Idle) }
+    var activeSubFetchJob by remember { mutableStateOf<Job?>(null) }
+    val lyricsScope = rememberCoroutineScope()
+
+    val activeTrackId = activeTrack?.id ?: state.trackId
+    val activeYtUri = activeTrack?.ytUri?.takeIf { it.isNotBlank() } ?: state.ytUri
+    val activeSubsPath = activeTrack?.subsPath?.takeIf { it.isNotBlank() } ?: state.subsPath
+    val lyricsTrackKey = remember(activeTrackId, activeYtUri, state.rawPath) {
+        subtitlesRepository?.buildTrackKey(activeTrackId, activeYtUri, state.rawPath).orEmpty()
+    }
+
+    fun triggerLyricsLoad(auto: Boolean = false, force: Boolean = false) {
+        val repo = subtitlesRepository ?: return
+        if (!state.isActive || state.rawPath.isBlank()) {
+            subtitlesState = MusicSubtitlesState.Idle
+            return
+        }
+        val key = lyricsTrackKey
+        if (!force && !auto) {
+            val cached = repo.peekCached(activeTrackId, activeYtUri, state.rawPath)
+            if (cached != null) {
+                subtitlesState = cached
+                return
+            }
+        }
+        activeSubFetchJob?.cancel()
+        subtitlesState = MusicSubtitlesState.Loading(isAutoSearch = auto)
+        activeSubFetchJob = lyricsScope.launch {
+            val resolved = repo.resolveSubtitles(
+                trackId = activeTrackId,
+                rawPath = state.rawPath,
+                ytUri = activeYtUri,
+                subsPath = activeSubsPath,
+                auto = auto,
+                force = force,
+                onSubsPathUpdated = onSubsPathUpdated
+            )
+            if (lyricsTrackKey == key) {
+                subtitlesState = resolved
+            }
+        }
+    }
+
+    LaunchedEffect(lyricsTrackKey, showLyrics, subtitlesRepository, state.isActive) {
+        if (subtitlesRepository == null || !state.isActive || state.rawPath.isBlank()) {
+            activeSubFetchJob?.cancel()
+            subtitlesState = MusicSubtitlesState.Idle
+            return@LaunchedEffect
+        }
+        if (showLyrics) {
+            triggerLyricsLoad(auto = false, force = false)
+        }
+    }
 
     LaunchedEffect(Unit) {
         focusManager.clearFocus(force = true)
@@ -217,6 +278,10 @@ fun MusicImmersiveOverlay(
             }
             Key.M -> {
                 controller.toggleMute()
+                true
+            }
+            Key.L -> {
+                showLyrics = !showLyrics
                 true
             }
             Key.F -> {
@@ -336,11 +401,23 @@ fun MusicImmersiveOverlay(
                 primaryAccent = primaryAccent,
                 isFullscreen = isFullscreen,
                 showQueue = showQueue,
+                showLyrics = showLyrics,
+                subtitlesState = subtitlesState,
+                hasLyricsControls = subtitlesRepository != null,
                 isQueueSearchOpen = isQueueSearchOpen,
                 onCycleSpeed = {
                     val idx = MUSIC_SPEEDS.indexOfFirst { abs(it - state.playbackSpeed) < 0.05f }
                     val next = MUSIC_SPEEDS[(idx + 1) % MUSIC_SPEEDS.size]
                     controller.setPlaybackSpeed(next)
+                },
+                onToggleLyrics = { showLyrics = !showLyrics },
+                onTryAutoCaptions = {
+                    showLyrics = true
+                    triggerLyricsLoad(auto = true, force = false)
+                },
+                onForceRefreshLyrics = {
+                    showLyrics = true
+                    triggerLyricsLoad(auto = false, force = true)
                 },
                 onToggleQueue = onToggleQueue,
                 onToggleSearch = {
@@ -404,6 +481,26 @@ fun MusicImmersiveOverlay(
                         positionMsProvider = positionMsProvider,
                         isCompact = isCompact,
                         modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+
+                if (showLyrics && subtitlesRepository != null && subtitlesState !is MusicSubtitlesState.Idle) {
+                    ImmersiveLyricsStrip(
+                        subtitlesState = subtitlesState,
+                        positionMsFlow = remember(controller) {
+                            controller.uiState.map { it.currentPositionMs }.distinctUntilChanged()
+                        },
+                        initialPositionMs = controller.uiState.value.currentPositionMs,
+                        primaryAccent = primaryAccent,
+                        isCompact = isCompact,
+                        onSeekToMs = { targetMs -> controller.seekTo(targetMs) },
+                        onTryAutoCaptions = {
+                            showLyrics = true
+                            triggerLyricsLoad(auto = true, force = false)
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = horizontalPad, vertical = 4.dp)
                     )
                 }
             }

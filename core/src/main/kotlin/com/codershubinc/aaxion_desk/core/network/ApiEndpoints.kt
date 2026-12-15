@@ -88,6 +88,9 @@ object ApiEndpoints {
         const val ADD = "/api/v1/music/add"
         const val UPDATE = "/api/v1/music/update"
         const val STREAM = "/api/v1/music/stream"
+        const val SUBS = "/api/v1/music/subs"
+        const val SUBS_STREAM = "/api/v1/music/subs/stream"
+        const val SUBS_DOWNLOAD = "/api/v1/music/subs/download"
     }
 
     object WATCH_LIBRARY {

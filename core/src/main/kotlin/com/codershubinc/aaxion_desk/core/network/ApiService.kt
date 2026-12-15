@@ -3,6 +3,7 @@ package com.codershubinc.aaxion_desk.core.network
 import com.codershubinc.aaxion_desk.core.model.AddTrackResponse
 import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.model.LoginResponse
+import com.codershubinc.aaxion_desk.core.model.MusicSubsResponse
 import com.codershubinc.aaxion_desk.core.model.MusicTrack
 import com.codershubinc.aaxion_desk.core.model.PingResponse
 import com.codershubinc.aaxion_desk.core.model.RootPathResponse
@@ -22,6 +23,7 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Query
+import retrofit2.http.Url
 
 interface ApiService {
 
@@ -108,4 +110,35 @@ interface ApiService {
         @Query("file_path") filePath: String,
         @Header("Authorization") token: String
     ): Response<TempShareResponse>
+
+    @POST(ApiEndpoints.MUSIC.SUBS)
+    suspend fun fetchMusicSubtitles(
+        @Query("id") id: String? = null,
+        @Query("trackId") trackId: Long? = null,
+        @Query("videoId") videoId: String? = null,
+        @Query("uri") uri: String? = null,
+        @Query("lang") lang: String? = null,
+        @Query("format") format: String = "vtt",
+        @Query("auto") auto: Boolean = false,
+        @Query("force") force: Boolean = false,
+        @Header("Authorization") token: String
+    ): Response<MusicSubsResponse>
+
+    @GET(ApiEndpoints.MUSIC.SUBS_STREAM)
+    suspend fun streamMusicSubtitlesById(
+        @Query("id") id: Long,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @GET(ApiEndpoints.MUSIC.SUBS_STREAM)
+    suspend fun streamMusicSubtitlesByVideoId(
+        @Query("videoId") videoId: String,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @GET
+    suspend fun streamMusicSubtitlesUrl(
+        @Url url: String,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
 }

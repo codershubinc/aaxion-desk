@@ -13,7 +13,9 @@ data class AudioQueueItem(
     val durationMs: Long = 0L,
     val artist: String = "",
     val album: String = "",
-    val fileSize: Long = 0L
+    val fileSize: Long = 0L,
+    val subsPath: String = "",
+    val ytUri: String = ""
 )
 
 /**
@@ -30,6 +32,9 @@ data class MusicPlayerState(
     val streamUrl: String = "",
     val artworkUrl: String? = null,
     val fileSize: Long = 0L,
+    val subsPath: String = "",
+    val ytUri: String = "",
+    val trackId: Long? = null,
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,

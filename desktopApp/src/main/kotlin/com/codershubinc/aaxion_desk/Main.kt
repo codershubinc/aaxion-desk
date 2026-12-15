@@ -133,6 +133,7 @@ import com.codershubinc.aaxion_desk.core.media.engine.AaxionMediaEngine
 import com.codershubinc.aaxion_desk.core.media.mediasession.DesktopMediaSessionManager
 import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerController
+import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitlesRepository
 import com.codershubinc.aaxion_desk.core.media.video.VideoPlayerController
 import com.codershubinc.aaxion_desk.core.model.AccentTheme
 import com.codershubinc.aaxion_desk.core.network.AaxionNetworkManager
@@ -285,6 +286,9 @@ fun main() = application {
             mediaSessionManager = mediaSessionManager,
             scope = appScope
         )
+    }
+    val musicSubtitlesRepository = remember(tokenManager) {
+        MusicSubtitlesRepository(tokenManager = tokenManager)
     }
     val videoController = remember {
         VideoPlayerController(
@@ -932,6 +936,7 @@ fun main() = application {
                 ) {
                     MusicImmersiveOverlay(
                         controller = musicController,
+                        subtitlesRepository = musicSubtitlesRepository,
                         isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
                         showQueue = isMusicImmersiveQueueOpen,
                         onToggleQueue = { isMusicImmersiveQueueOpen = !isMusicImmersiveQueueOpen },
@@ -941,7 +946,11 @@ fun main() = application {
                             isMusicImmersiveOpen = false
                             musicController.stop()
                         },
-                        onQueueSearchFocusChanged = { musicQueueSearchFocused = it }
+                        onQueueSearchFocusChanged = { musicQueueSearchFocused = it },
+                        onSubsPathUpdated = { trackId, subsPath ->
+                            musicController.updateTrackSubsPath(trackId, subsPath)
+                            musicViewModel.updateTrackSubsPath(trackId, subsPath)
+                        }
                     )
                 }
 
@@ -1339,7 +1348,9 @@ private fun AaxionDesktopShell(
                                         durationMs = (track.duration * 1000).toLong(),
                                         artist = track.displayArtist,
                                         album = track.album.ifBlank { "Single" },
-                                        fileSize = track.size
+                                        fileSize = track.size,
+                                        subsPath = track.subsPath,
+                                        ytUri = track.ytUri
                                     )
                                 }
                                 musicController.playQueue(items = queue, startIndex = startIndex, shuffle = shuffle)

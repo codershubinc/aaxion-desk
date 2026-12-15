@@ -137,9 +137,13 @@ class MusicPlayerController(
         durationMs: Long = 0L,
         artist: String = "",
         album: String = "",
-        fileSize: Long = 0L
+        fileSize: Long = 0L,
+        trackId: Long? = null,
+        subsPath: String = "",
+        ytUri: String = ""
     ) {
         val single = AudioQueueItem(
+            id = trackId,
             title = title,
             subtitle = subtitle,
             streamUrl = streamUrl,
@@ -148,7 +152,9 @@ class MusicPlayerController(
             durationMs = durationMs,
             artist = artist,
             album = album,
-            fileSize = fileSize
+            fileSize = fileSize,
+            subsPath = subsPath,
+            ytUri = ytUri
         )
         playQueue(items = listOf(single), startIndex = 0, shuffle = false, allowInitialShuffle = true)
     }
@@ -280,6 +286,17 @@ class MusicPlayerController(
         clearSessionState(stopEngine = true)
     }
 
+    fun updateTrackSubsPath(trackId: Long, subsPath: String) {
+        if (subsPath.isBlank()) return
+        val snap = queueHandler.updateTrackSubsPath(trackId, subsPath)
+        _uiState.update { state ->
+            state.copy(
+                queue = snap.queue,
+                subsPath = if (state.trackId == trackId) subsPath else state.subsPath
+            )
+        }
+    }
+
     private fun clearSessionState(stopEngine: Boolean) {
         playJob?.cancel()
         progressJob?.cancel()
@@ -307,6 +324,9 @@ class MusicPlayerController(
             streamUrl = item.streamUrl,
             artworkUrl = item.artworkUrl,
             fileSize = item.fileSize,
+            subsPath = item.subsPath,
+            ytUri = item.ytUri,
+            trackId = item.id,
             currentPositionMs = 0L,
             durationMs = item.durationMs,
             isPlaying = true,

@@ -54,6 +54,16 @@ class MusicViewModel(
         _uiState.update { it.copy(searchQuery = query) }
     }
 
+    fun updateTrackSubsPath(trackId: Long, subsPath: String) {
+        if (subsPath.isBlank()) return
+        _uiState.update { current ->
+            val updatedTracks = current.tracks.map { track ->
+                if (track.id == trackId) track.copy(subsPath = subsPath) else track
+            }
+            current.copy(tracks = updatedTracks)
+        }
+    }
+
     fun fetchTracks() {
         val serverUri = tokenManager.getServerUri().orEmpty()
         if (serverUri.isBlank()) return
