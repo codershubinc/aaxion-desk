@@ -1,5 +1,12 @@
 package com.codershubinc.aaxion_desk.feature.mediahub
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,7 +41,6 @@ import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,8 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,11 +94,18 @@ import com.codershubinc.aaxion_desk.ui.theme.AccentViolet
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCard
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusModal
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
 import com.codershubinc.aaxion_desk.ui.theme.GlassHairline
+import com.codershubinc.aaxion_desk.ui.theme.GlassTonalBorder
+import com.codershubinc.aaxion_desk.ui.theme.GlassTonalFill
 import com.codershubinc.aaxion_desk.ui.theme.ModernSans
+import com.codershubinc.aaxion_desk.ui.theme.Surface1
+import com.codershubinc.aaxion_desk.ui.theme.Surface2
 import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
+import com.codershubinc.aaxion_desk.ui.theme.TextSlateLight
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
 
 @Composable
@@ -122,12 +137,20 @@ fun MediaHubScreen(
             Column {
                 Text("MediaHub • by Watch Library", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "${state.entries.size} / ${state.totalCount} indexed titles",
-                    color = TextSecondary,
+                    text = if (state.isLoading) {
+                        "Syncing Watch Library..."
+                    } else {
+                        "${state.entries.size} / ${state.totalCount} indexed titles"
+                    },
+                    color = if (state.isLoading) AccentAmber else TextSecondary,
                     fontSize = 12.sp
                 )
             }
-            GlassTonalButton(text = "Refresh", icon = Icons.Default.Refresh, onClick = { viewModel.refresh() })
+            MediaHubRefreshButton(
+                isRefreshing = state.isLoading,
+                accent = AccentAmber,
+                onClick = { viewModel.refresh() }
+            )
         }
 
         SearchBar(
@@ -164,35 +187,44 @@ fun MediaHubScreen(
             }
         }
 
-        if (state.isLoading && state.entries.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = AccentAmber)
-            }
-        } else {
-            val list = state.filteredEntries
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 156.dp),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                items(list, key = { it.id }) { entry ->
-                    MediaHubPosterCard(
-                        entry = entry,
-                        posterCache = posterCache,
-                        onClick = { selectedEntry = entry }
-                    )
-                }
-                if (state.canLoadMore) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                            GlassTonalButton(
-                                text = if (state.isLoadingMore) "Loading..." else "Load More",
-                                accentColor = accent,
-                                isPrimary = true,
-                                onClick = { viewModel.loadMore() }
-                            )
+        Crossfade(
+            targetState = state.isLoading,
+            animationSpec = tween(durationMillis = 220),
+            modifier = Modifier.fillMaxSize()
+        ) { isLoading ->
+            if (isLoading) {
+                MediaHubSkeletonGrid()
+            } else {
+                val list = state.filteredEntries
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 156.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    items(list, key = { it.id }) { entry ->
+                        MediaHubPosterCard(
+                            entry = entry,
+                            posterCache = posterCache,
+                            onClick = { selectedEntry = entry }
+                        )
+                    }
+                    if (state.isLoadingMore) {
+                        items(4, key = { idx -> "load_more_skeleton_$idx" }) {
+                            MediaHubSkeletonPosterCard(shimmerFraction = 0.45f)
+                        }
+                    }
+                    if (state.canLoadMore) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                GlassTonalButton(
+                                    text = if (state.isLoadingMore) "Loading..." else "Load More",
+                                    accentColor = accent,
+                                    isPrimary = true,
+                                    onClick = { viewModel.loadMore() }
+                                )
+                            }
                         }
                     }
                 }
@@ -218,6 +250,155 @@ fun MediaHubScreen(
             },
             onDismiss = { selectedEntry = null }
         )
+    }
+}
+
+@Composable
+private fun MediaHubRefreshButton(
+    isRefreshing: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(CornerRadiusPill)
+    val rotationAngle = if (isRefreshing) {
+        val transition = rememberInfiniteTransition(label = "mediahub_refresh_spin")
+        val anim by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 850, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "mediahub_refresh_angle"
+        )
+        anim
+    } else {
+        0f
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .clip(shape)
+            .background(if (isRefreshing) accent.copy(alpha = 0.20f) else GlassTonalFill)
+            .border(
+                width = 1.dp,
+                color = if (isRefreshing) accent.copy(alpha = 0.50f) else GlassTonalBorder,
+                shape = shape
+            )
+            .pointerHand()
+            .clickable(enabled = !isRefreshing, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Refresh,
+            contentDescription = "Refresh Watch Library",
+            tint = if (isRefreshing) accent else TextSlateLight,
+            modifier = Modifier
+                .size(15.dp)
+                .graphicsLayer { rotationZ = rotationAngle }
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = if (isRefreshing) "Refreshing..." else "Refresh",
+            color = TextPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun MediaHubSkeletonGrid(itemCount: Int = 12) {
+    val transition = rememberInfiniteTransition(label = "mediahub_skeleton_shimmer")
+    val shimmerFraction by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_sweep"
+    )
+
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 156.dp),
+        modifier = Modifier.fillMaxSize(),
+        userScrollEnabled = false,
+        contentPadding = PaddingValues(bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        items(itemCount, key = { idx -> "mediahub_skeleton_$idx" }) { idx ->
+            val phase = (shimmerFraction + idx * 0.06f) % 1f
+            MediaHubSkeletonPosterCard(shimmerFraction = phase)
+        }
+    }
+}
+
+@Composable
+private fun MediaHubSkeletonPosterCard(shimmerFraction: Float) {
+    val cardShape = RoundedCornerShape(CornerRadiusMedium)
+    val sweepOffset = -220f + shimmerFraction * 660f
+    val shimmerBrush = Brush.linearGradient(
+        colors = listOf(
+            Surface1,
+            Surface2.copy(alpha = 0.92f),
+            TextPrimary.copy(alpha = 0.08f),
+            Surface2.copy(alpha = 0.92f),
+            Surface1
+        ),
+        start = Offset(sweepOffset, sweepOffset * 0.6f),
+        end = Offset(sweepOffset + 220f, sweepOffset * 0.6f + 260f)
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(2f / 3f)
+            .clip(cardShape)
+            .background(shimmerBrush)
+            .border(1.dp, GlassHairline, cardShape)
+            .padding(12.dp)
+    ) {
+        // Top-right media badge skeleton
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .width(44.dp)
+                .height(16.dp)
+                .clip(RoundedCornerShape(CornerRadiusSmall))
+                .background(Surface2)
+        )
+
+        // Bottom metadata & title lines skeleton
+        Column(
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(CornerRadiusSmall))
+                    .background(AccentAmber.copy(alpha = 0.16f))
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(CornerRadiusSmall))
+                    .background(Surface2)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.68f)
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(CornerRadiusSmall))
+                    .background(Surface2.copy(alpha = 0.8f))
+            )
+        }
     }
 }
 

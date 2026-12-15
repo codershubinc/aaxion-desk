@@ -7,6 +7,7 @@ import com.codershubinc.aaxion_desk.core.external.watchlibrary.WatchLibraryManag
 import com.codershubinc.aaxion_desk.core.external.watchlibrary.WatchLibraryMediaEntry
 import com.codershubinc.aaxion_desk.core.external.watchlibrary.WatchLibraryResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +48,7 @@ class MediaHubViewModel(
     private val _uiState = MutableStateFlow(MediaHubUiState())
     val uiState: StateFlow<MediaHubUiState> = _uiState.asStateFlow()
     private var loadedOnce = false
+    private var refreshJob: Job? = null
 
     fun ensureLoaded() {
         if (loadedOnce) return
@@ -55,12 +57,15 @@ class MediaHubViewModel(
     }
 
     fun reset() {
+        refreshJob?.cancel()
+        refreshJob = null
         loadedOnce = false
         _uiState.value = MediaHubUiState()
     }
 
     fun refresh() {
-        scope.launch {
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, currentPage = 1) }
             val sort = _uiState.value.selectedSort
             when (val res = WatchLibraryApi.fetchLibraryPage(
