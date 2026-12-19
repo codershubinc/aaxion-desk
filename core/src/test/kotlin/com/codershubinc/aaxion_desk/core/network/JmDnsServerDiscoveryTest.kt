@@ -1,10 +1,12 @@
 package com.codershubinc.aaxion_desk.core.network
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class JmDnsServerDiscoveryTest {
 
@@ -123,5 +125,25 @@ class JmDnsServerDiscoveryTest {
         assertEquals(listOf(0, 1, 2, 3), sorted.map { it.interfacePriority })
         assertEquals("ethernet", sorted.first().interfaceType)
         assertEquals("http://10.0.0.50:8080", sorted.first().uri)
+    }
+
+    @Test
+    fun terminateActiveSubprocessesDestroysTrackedChildProcess() {
+        val process = ProcessBuilder("sh", "-c", "sleep 30")
+            .redirectErrorStream(true)
+            .start()
+        try {
+            JmDnsServerDiscovery.registerSubprocess(process)
+            assertTrue(process.isAlive)
+
+            val terminatedCount = JmDnsServerDiscovery.terminateActiveSubprocesses()
+            assertTrue(terminatedCount >= 1)
+            process.waitFor(2, TimeUnit.SECONDS)
+            assertFalse("Tracked subprocess should no longer be alive", process.isAlive)
+        } finally {
+            if (process.isAlive) {
+                process.destroyForcibly()
+            }
+        }
     }
 }

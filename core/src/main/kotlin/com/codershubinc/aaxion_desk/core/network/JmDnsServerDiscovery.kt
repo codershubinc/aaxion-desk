@@ -15,6 +15,7 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import javax.jmdns.JmDNS
 import javax.jmdns.ServiceEvent
 import javax.jmdns.ServiceInfo
@@ -150,6 +151,7 @@ class JmDnsServerDiscovery : LanServerDiscovery {
                 }.onFailure { err ->
                     DiscoveryLog.warn("Discovery/Avahi", "Failed to start avahi-browse: ${err.message}")
                 }.getOrNull() ?: return@launch
+                registerSubprocess(process)
                 childProcesses.add(process)
                 DiscoveryLog.info("Discovery/Avahi", "Started live avahi-browse -rp _aaxion._tcp stream")
                 try {
@@ -179,7 +181,7 @@ class JmDnsServerDiscovery : LanServerDiscovery {
                         DiscoveryLog.warn("Discovery/Avahi", "avahi-browse read error: ${e.message}")
                     }
                 } finally {
-                    runCatching { process.destroyForcibly() }
+                    destroySubprocess(process)
                     childProcesses.remove(process)
                 }
             }
@@ -210,7 +212,7 @@ class JmDnsServerDiscovery : LanServerDiscovery {
             instances.clear()
             DiscoveryLog.info("Discovery", "Closing _aaxion._tcp.local. stream (jmDnsInstances=${jmSnapshot.size}, avahiProcs=${procSnapshot.size})")
             procSnapshot.forEach { proc ->
-                runCatching { proc.destroyForcibly() }
+                destroySubprocess(proc)
             }
             // JmDNS.close() blocks for several seconds waiting on internal timers/sockets;
             // close on a detached daemon thread so coroutine cancellation never stalls callers.
@@ -267,6 +269,48 @@ class JmDnsServerDiscovery : LanServerDiscovery {
 
     companion object {
         const val SERVICE_TYPE = "_aaxion._tcp.local."
+
+        private val activeSubprocesses = ConcurrentHashMap.newKeySet<Process>()
+
+        internal fun registerSubprocess(process: Process) {
+            if (process.isAlive) {
+                activeSubprocesses.add(process)
+            }
+        }
+
+        internal fun destroySubprocess(process: Process) {
+            activeSubprocesses.remove(process)
+            runCatching {
+                process.descendants().forEach { child ->
+                    runCatching { child.destroyForcibly() }
+                }
+            }
+            if (process.isAlive) {
+                runCatching { process.destroy() }
+                runCatching { process.waitFor(150, TimeUnit.MILLISECONDS) }
+                if (process.isAlive) {
+                    runCatching { process.destroyForcibly() }
+                }
+            }
+        }
+
+        /**
+         * Terminates any live discovery child processes (such as `avahi-browse -rp _aaxion._tcp`)
+         * so no orphaned helpers survive application shutdown.
+         */
+        fun terminateActiveSubprocesses(): Int {
+            val snapshot = activeSubprocesses.toList()
+            activeSubprocesses.clear()
+            var terminated = 0
+            snapshot.forEach { proc ->
+                if (proc.isAlive) terminated++
+                destroySubprocess(proc)
+            }
+            if (terminated > 0) {
+                DiscoveryLog.info("Discovery", "Terminated $terminated active discovery subprocess(es) on shutdown")
+            }
+            return terminated
+        }
 
         private val IGNORED_INTERFACE_PREFIXES = listOf(
             "docker", "br-", "veth", "virbr", "podman", "cni", "flannel", "kube", "tun", "tap", "vmnet", "vboxnet",
