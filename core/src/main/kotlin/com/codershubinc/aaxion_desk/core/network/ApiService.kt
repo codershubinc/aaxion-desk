@@ -3,9 +3,15 @@ package com.codershubinc.aaxion_desk.core.network
 import com.codershubinc.aaxion_desk.core.model.AddTrackResponse
 import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.model.LoginResponse
+import com.codershubinc.aaxion_desk.core.model.MusicStatsPullResponse
+import com.codershubinc.aaxion_desk.core.model.MusicStatsSyncRequest
+import com.codershubinc.aaxion_desk.core.model.MusicStatsSyncResponse
 import com.codershubinc.aaxion_desk.core.model.MusicSubsResponse
 import com.codershubinc.aaxion_desk.core.model.MusicTrack
 import com.codershubinc.aaxion_desk.core.model.PingResponse
+import com.codershubinc.aaxion_desk.core.model.PlaybackStateResponse
+import com.codershubinc.aaxion_desk.core.model.PlaybackSyncRequest
+import com.codershubinc.aaxion_desk.core.model.PlaybackSyncResponse
 import com.codershubinc.aaxion_desk.core.model.RootPathResponse
 import com.codershubinc.aaxion_desk.core.model.ServerInfoResponse
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
@@ -13,15 +19,18 @@ import com.codershubinc.aaxion_desk.core.model.TempShareResponse
 import com.codershubinc.aaxion_desk.core.model.TokenGenerateResponse
 import com.codershubinc.aaxion_desk.core.model.UpdateTrackRequest
 import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Multipart
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Part
+import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Url
 
@@ -139,6 +148,46 @@ interface ApiService {
     @GET
     suspend fun streamMusicSubtitlesUrl(
         @Url url: String,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @POST(ApiEndpoints.MUSIC_STATS.SYNC)
+    suspend fun syncMusicStats(
+        @Body request: MusicStatsSyncRequest,
+        @Header("Authorization") token: String
+    ): Response<MusicStatsSyncResponse>
+
+    @GET(ApiEndpoints.MUSIC_STATS.PULL)
+    suspend fun pullMusicStats(
+        @Query("sinceMs") sinceMs: Long,
+        @Query("limit") limit: Int = 500,
+        @Query("scope") scope: String = "user",
+        @Header("Authorization") token: String
+    ): Response<MusicStatsPullResponse>
+
+    @POST("${ApiEndpoints.MUSIC_STATS.ARTWORK}/{songId}")
+    suspend fun uploadMusicStatArtwork(
+        @Path("songId") songId: String,
+        @Body jpegBytes: RequestBody,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @POST(ApiEndpoints.PLAYBACK.SYNC)
+    suspend fun syncPlaybackState(
+        @Body request: PlaybackSyncRequest,
+        @Header("Authorization") token: String
+    ): Response<PlaybackSyncResponse>
+
+    @GET(ApiEndpoints.PLAYBACK.STATE)
+    suspend fun getPlaybackState(
+        @Query("sinceMs") sinceMs: Long = 0L,
+        @Query("limit") limit: Int = 50,
+        @Header("Authorization") token: String
+    ): Response<PlaybackStateResponse>
+
+    @DELETE(ApiEndpoints.PLAYBACK.STATE)
+    suspend fun deletePlaybackState(
+        @Query("rawPath") rawPath: String,
         @Header("Authorization") token: String
     ): Response<ResponseBody>
 }

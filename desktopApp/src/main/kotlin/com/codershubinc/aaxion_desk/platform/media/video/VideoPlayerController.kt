@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_desk.core.media.video
+package com.codershubinc.aaxion_desk.platform.media.video
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.codershubinc.aaxion_desk.core.data.OmdbMediaItem
@@ -9,21 +9,22 @@ import com.codershubinc.aaxion_desk.core.external.watchlibrary.WatchLibraryManag
 import com.codershubinc.aaxion_desk.core.media.MediaTitleParser
 import com.codershubinc.aaxion_desk.core.media.RecentMediaItem
 import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
-import com.codershubinc.aaxion_desk.core.media.engine.AaxionMediaEngine
-import com.codershubinc.aaxion_desk.core.media.engine.AudioTelemetrySnapshot
-import com.codershubinc.aaxion_desk.core.media.engine.MediaPlaybackOwner
+import com.codershubinc.aaxion_desk.platform.media.engine.AaxionMediaEngine
+import com.codershubinc.aaxion_desk.platform.media.engine.AudioTelemetrySnapshot
+import com.codershubinc.aaxion_desk.platform.media.engine.MediaPlaybackOwner
 import com.codershubinc.aaxion_desk.core.media.mediasession.DesktopMediaSessionManager
 import com.codershubinc.aaxion_desk.core.media.mediasession.MediaSessionCallbacks
 import com.codershubinc.aaxion_desk.core.media.mediasession.MediaSessionMetadata
 import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.network.Fetcher
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
+import com.codershubinc.aaxion_desk.core.network.StatsSyncManager
 import com.codershubinc.aaxion_desk.core.network.buildStreamUrl
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.AspectRatio
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.EpisodeItem
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.PlaybackSpeed
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.VlcPlayerState
-import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.util.TrackPreferenceManager
+import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TrackPreferenceManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,6 +53,7 @@ class VideoPlayerController(
     private val tokenManager: TokenManager? = null,
     private val mediaSessionManager: DesktopMediaSessionManager? = null,
     private val preferencesStore: PreferencesStore? = null,
+    private val statsSyncManager: StatsSyncManager? = null,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 ) {
     companion object {
@@ -104,6 +106,9 @@ class VideoPlayerController(
     private var currentVideoMetaSubtitle: String = "Aaxion Video"
     private var currentVideoMetaAlbum: String = "Aaxion Library"
     private var currentVideoMetaArtworkUrl: String? = null
+    private var currentVideoMediaType: String = "video"
+    private var currentVideoTitle: String = ""
+    private var lastPlaybackSyncAtMs: Long = 0L
 
     var onRaiseWindow: (() -> Unit)? = null
 
@@ -244,7 +249,7 @@ class VideoPlayerController(
         _isPlayerOpen.value = true
 
         val episodeItems = buildEpisodePlaylist(file, siblingVideos, isSeries)
-        val existingMeta = videoDb.get(file.rawPath)
+        val existingMeta = videoDb.get(file.rawPath) ?: videoDb.findBySizeAndFilename(file.name, file.size)
         val savedAudioDelay = existingMeta?.audioDelayUs ?: 0L
         val savedSubDelay = existingMeta?.subtitleDelayUs ?: 0L
 
@@ -266,6 +271,13 @@ class VideoPlayerController(
 
         val parsedForSession = MediaTitleParser.parse(file.name, isSeriesHint = isSeries)
         val cachedOmdbForSession = omdbClient.getCachedForMedia(parsedForSession, file.rawPath)
+        currentVideoTitle = title
+        currentVideoMediaType = when {
+            isSeries -> "series"
+            cachedOmdbForSession != null && !cachedOmdbForSession.isNotFound -> "movie"
+            parsedForSession.year != null -> "movie"
+            else -> "video"
+        }
         currentVideoMetaSubtitle = buildVideoSessionSubtitle(isSeries, season ?: parsedForSession.seasonNumber, cachedOmdbForSession)
         currentVideoMetaAlbum = cachedOmdbForSession?.genre?.takeIf { it.isNotBlank() }
             ?: if (isSeries) "TV Series" else "Aaxion Video"
@@ -334,6 +346,7 @@ class VideoPlayerController(
         _uiState.update { it.copy(currentPositionMs = clamped) }
         publishMediaSession()
         mediaSessionManager?.notifySeeked(clamped)
+        saveCurrentProgress(forceSync = true)
     }
 
     fun seekBy(deltaMs: Long) {
@@ -430,6 +443,7 @@ class VideoPlayerController(
         _uiState.update { it.copy(audioDelayUs = clamped) }
         currentFile?.rawPath?.let { path ->
             videoDb.saveDelays(path, clamped, _uiState.value.subtitleDelayUs)
+            triggerPlaybackSync(force = true)
         }
     }
 
@@ -438,6 +452,7 @@ class VideoPlayerController(
         _uiState.update { it.copy(subtitleDelayUs = clamped) }
         currentFile?.rawPath?.let { path ->
             videoDb.saveDelays(path, _uiState.value.audioDelayUs, clamped)
+            triggerPlaybackSync(force = true)
         }
     }
 
@@ -707,8 +722,18 @@ class VideoPlayerController(
                 }
                 publishMediaSession()
                 if (dur > 0L && pos > 0L) {
-                    videoDb.saveProgress(file.rawPath, pos, dur)
+                    videoDb.saveProgress(
+                        rawPath = file.rawPath,
+                        positionMs = pos,
+                        durationMs = dur,
+                        mediaType = currentVideoMediaType,
+                        title = currentVideoTitle.ifBlank { title },
+                        subtitle = currentVideoMetaSubtitle,
+                        artworkHint = currentVideoMetaArtworkUrl,
+                        fileSize = file.size
+                    )
                     recentPlaybackManager?.updateProgress(file.rawPath, pos, dur, persist = false)
+                    triggerPlaybackSync(force = false)
                     val pct = pos.toDouble() / dur.toDouble()
                     if (!hasAutoScrobbled50 && pct >= 0.50 && watchLibraryManager.isConfigured()) {
                         hasAutoScrobbled50 = true
@@ -730,12 +755,32 @@ class VideoPlayerController(
         }
     }
 
-    private fun saveCurrentProgress() {
+    private fun saveCurrentProgress(forceSync: Boolean = true) {
         val file = currentFile ?: return
         val state = _uiState.value
         if (state.durationMs > 0L && state.currentPositionMs > 0L) {
-            videoDb.saveProgress(file.rawPath, state.currentPositionMs, state.durationMs)
+            videoDb.saveProgress(
+                rawPath = file.rawPath,
+                positionMs = state.currentPositionMs,
+                durationMs = state.durationMs,
+                mediaType = currentVideoMediaType,
+                title = currentVideoTitle.ifBlank { state.title },
+                subtitle = currentVideoMetaSubtitle,
+                artworkHint = currentVideoMetaArtworkUrl,
+                fileSize = file.size
+            )
             recentPlaybackManager?.updateProgress(file.rawPath, state.currentPositionMs, state.durationMs, persist = true)
+            triggerPlaybackSync(force = forceSync)
+        }
+    }
+
+    private fun triggerPlaybackSync(force: Boolean) {
+        val sync = statsSyncManager ?: return
+        val now = System.currentTimeMillis()
+        if (!force && (now - lastPlaybackSyncAtMs) < 15_000L) return
+        lastPlaybackSyncAtMs = now
+        scope.launch(Dispatchers.IO) {
+            sync.syncPlaybackProgress()
         }
     }
 

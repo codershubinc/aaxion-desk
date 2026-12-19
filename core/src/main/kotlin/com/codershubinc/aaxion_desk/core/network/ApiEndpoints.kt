@@ -93,6 +93,24 @@ object ApiEndpoints {
         const val SUBS_DOWNLOAD = "/api/v1/music/subs/download"
     }
 
+    object MUSIC_STATS {
+        const val SYNC = "/api/v1/music/stats/sync"
+        const val PULL = "/api/v1/music/stats/pull"
+        const val SUMMARY = "/api/v1/music/stats/summary"
+        const val TRACKS = "/api/v1/music/stats/tracks"
+        const val PLAYS = "/api/v1/music/stats/plays"
+        const val DAILY = "/api/v1/music/stats/daily"
+        const val ARTWORK = "/api/v1/music/stats/artwork"
+        const val BACKUP = "/api/v1/music/stats/backup"
+        const val RESTORE = "/api/v1/music/stats/restore"
+        const val WS = "/api/v1/music/stats/ws"
+    }
+
+    object PLAYBACK {
+        const val SYNC = "/api/v1/playback/sync"
+        const val STATE = "/api/v1/playback/state"
+    }
+
     object WATCH_LIBRARY {
         const val DEFAULT_BASE_URL = "http://localhost:3001"
         const val LIBRARY = "/api/library"
@@ -114,6 +132,16 @@ object ApiEndpoints {
     object OMDB {
         const val HOST = "omdbapi.com"
         const val BASE_URL = "https://www.omdbapi.com/"
+    }
+
+    // ==========================================
+    // App Updates (GitHub Releases)
+    // ==========================================
+    object GITHUB {
+        const val OWNER = "codershubinc"
+        const val REPO = "aaxion-desk"
+        const val LATEST_RELEASE_URL = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
+        const val RELEASES_PAGE_URL = "https://github.com/$OWNER/$REPO/releases"
     }
 
     /**

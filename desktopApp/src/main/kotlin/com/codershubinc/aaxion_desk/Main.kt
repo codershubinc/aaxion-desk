@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.key.Key
@@ -107,6 +108,7 @@ import java.awt.AWTEvent
 import java.awt.Component
 import java.awt.Container
 import java.awt.Dimension
+import java.awt.Frame
 import java.awt.KeyboardFocusManager
 import java.awt.Toolkit
 import java.awt.event.AWTEventListener
@@ -120,33 +122,42 @@ import javax.swing.SwingUtilities
 import com.codershubinc.aaxion_desk.core.AppConstants
 import com.codershubinc.aaxion_desk.core.data.AuthRepository
 import com.codershubinc.aaxion_desk.core.data.AuthSession
+import com.codershubinc.aaxion_desk.core.data.MusicStatsDb
 import com.codershubinc.aaxion_desk.core.data.OmdbMetadataCacheDb
 import com.codershubinc.aaxion_desk.core.data.PosterCacheManager
 import com.codershubinc.aaxion_desk.core.data.PreferencesStore
+import com.codershubinc.aaxion_desk.core.data.StatsBackupManager
 import com.codershubinc.aaxion_desk.core.data.TokenManager
 import com.codershubinc.aaxion_desk.core.data.UploadRepository
 import com.codershubinc.aaxion_desk.core.data.VideoMetadataCacheDb
 import com.codershubinc.aaxion_desk.core.external.watchlibrary.WatchLibraryManager
 import com.codershubinc.aaxion_desk.core.media.MediaDirectoryManager
 import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
-import com.codershubinc.aaxion_desk.core.media.engine.AaxionMediaEngine
+import com.codershubinc.aaxion_desk.platform.media.engine.AaxionMediaEngine
 import com.codershubinc.aaxion_desk.core.media.mediasession.DesktopMediaSessionManager
 import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
-import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerController
+import com.codershubinc.aaxion_desk.core.media.music.MusicSessionTracker
+import com.codershubinc.aaxion_desk.core.media.music.SongKeyHelper
+import com.codershubinc.aaxion_desk.platform.media.music.MusicPlayerController
 import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitlesRepository
-import com.codershubinc.aaxion_desk.core.media.video.VideoPlayerController
+import com.codershubinc.aaxion_desk.platform.media.video.VideoPlayerController
 import com.codershubinc.aaxion_desk.core.model.AccentTheme
+import com.codershubinc.aaxion_desk.core.model.RemotePlaybackCommand
 import com.codershubinc.aaxion_desk.core.network.AaxionNetworkManager
 import com.codershubinc.aaxion_desk.core.network.DiscoveryLog
 import com.codershubinc.aaxion_desk.core.network.JmDnsServerDiscovery
 import com.codershubinc.aaxion_desk.core.network.LanServerResolver
+import com.codershubinc.aaxion_desk.core.network.LiveStatsWsClient
 import com.codershubinc.aaxion_desk.core.network.NetworkGlobalState
 import com.codershubinc.aaxion_desk.core.network.NetworkRouting
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
 import com.codershubinc.aaxion_desk.core.network.ServerPingHelper
+import com.codershubinc.aaxion_desk.core.network.StatsSyncManager
 import com.codershubinc.aaxion_desk.core.network.buildArtworkUrl
 import com.codershubinc.aaxion_desk.core.network.buildStreamUrl
 import com.codershubinc.aaxion_desk.core.upload.UploadManager
+import com.codershubinc.aaxion_desk.core.update.AppUpdateManager
+import com.codershubinc.aaxion_desk.platform.SingleInstanceGuard
 import com.codershubinc.aaxion_desk.feature.auth.AuthViewModel
 import com.codershubinc.aaxion_desk.feature.auth.LoginScreen
 import com.codershubinc.aaxion_desk.feature.drive.DriveViewModel
@@ -166,20 +177,21 @@ import com.codershubinc.aaxion_desk.feature.storage.SidebarDriveMountPopup
 import com.codershubinc.aaxion_desk.feature.storage.SidebarStorageDevices
 import com.codershubinc.aaxion_desk.feature.storage.StorageScreen
 import com.codershubinc.aaxion_desk.feature.viewer.DesktopVideoPlayerOverlay
-import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.util.TimeFormatHelper
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandResourceCache
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionCard
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionDynamicBrandWordmark
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionToast
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionTooltip
-import com.codershubinc.aaxion_desk.ui.designsystem.GlassPillIconButton
-import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
-import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
-import com.codershubinc.aaxion_desk.ui.designsystem.ToastKind
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
-import com.codershubinc.aaxion_desk.ui.designsystem.resolveAaxionPageBranding
+import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TimeFormatHelper
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandIconAsset
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandResourceCache
+import com.codershubinc.aaxion_desk.ui.components.AaxionCard
+import com.codershubinc.aaxion_desk.ui.components.AaxionDynamicBrandWordmark
+import com.codershubinc.aaxion_desk.ui.components.AaxionToast
+import com.codershubinc.aaxion_desk.ui.components.AaxionTooltip
+import com.codershubinc.aaxion_desk.ui.components.GlassPillIconButton
+import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
+import com.codershubinc.aaxion_desk.ui.components.RemoteImage
+import com.codershubinc.aaxion_desk.ui.components.ToastKind
+import com.codershubinc.aaxion_desk.ui.components.loadRemoteImageBitmap
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.resolveAaxionPageBranding
 import com.codershubinc.aaxion_desk.ui.theme.AaxionBg
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDeskTheme
@@ -201,10 +213,14 @@ import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 import kotlin.math.roundToInt
 
 private enum class DesktopNavTab(
@@ -226,11 +242,27 @@ private enum class DesktopNavTab(
 private fun loadAppWindowIcon(): Painter? =
     AaxionBrandResourceCache.loadBitmap(AaxionBrandIconAsset.LOGO)?.let(::BitmapPainter)
 
-fun main() = application {
-    val windowState = rememberWindowState(
-        size = DpSize(1280.dp, 820.dp),
-        position = WindowPosition(Alignment.Center)
+fun main() {
+    val singleInstanceGuard = when (val result = SingleInstanceGuard.acquireOrFocusExisting()) {
+        is SingleInstanceGuard.AcquisitionResult.Primary -> result.guard
+        is SingleInstanceGuard.AcquisitionResult.Secondary -> return
+    }
+    Runtime.getRuntime().addShutdownHook(
+        Thread(
+            {
+                runCatching { singleInstanceGuard.close() }
+                runCatching { JmDnsServerDiscovery.terminateActiveSubprocesses() }
+            },
+            "aaxion-desk-shutdown-hook"
+        )
     )
+
+    try {
+        application {
+            val windowState = rememberWindowState(
+                size = DpSize(1280.dp, 820.dp),
+                position = WindowPosition(Alignment.Center)
+            )
 
     val appScope = rememberCoroutineScope()
     val preferencesStore = remember { PreferencesStore() }
@@ -271,10 +303,45 @@ fun main() = application {
     val mediaDirectoryManager = remember { MediaDirectoryManager(preferencesStore) }
     val omdbCacheDb = remember { OmdbMetadataCacheDb() }
     val videoCacheDb = remember { VideoMetadataCacheDb() }
+    val musicStatsDb = remember { MusicStatsDb() }
     val posterCache = remember { PosterCacheManager() }
     val omdbClient = remember { OmdbClient(preferencesStore, omdbCacheDb) }
     val watchLibraryManager = remember { WatchLibraryManager(preferencesStore) }
-    val recentPlaybackManager = remember { RecentPlaybackManager(videoDb = videoCacheDb, omdbDb = omdbCacheDb) }
+    val recentPlaybackManager = remember {
+        RecentPlaybackManager(
+            videoDb = videoCacheDb,
+            omdbDb = omdbCacheDb,
+            musicStatsDb = musicStatsDb
+        )
+    }
+    val statsBackupManager = remember {
+        StatsBackupManager(
+            statsDb = musicStatsDb,
+            videoDb = videoCacheDb,
+            preferencesStore = preferencesStore,
+            recentPlaybackManager = recentPlaybackManager
+        )
+    }
+    val statsSyncManager = remember {
+        StatsSyncManager(
+            statsDb = musicStatsDb,
+            videoDb = videoCacheDb,
+            preferencesStore = preferencesStore,
+            tokenManager = tokenManager,
+            recentPlaybackManager = recentPlaybackManager
+        )
+    }
+    val liveStatsWsClient = remember {
+        LiveStatsWsClient(
+            statsDb = musicStatsDb,
+            videoDb = videoCacheDb,
+            preferencesStore = preferencesStore,
+            tokenManager = tokenManager,
+            syncManager = statsSyncManager,
+            recentPlaybackManager = recentPlaybackManager
+        )
+    }
+    val musicSessionTracker = remember { MusicSessionTracker(musicStatsDb) }
     val uploadRepository = remember { UploadRepository() }
     val uploadManager = remember { UploadManager(tokenManager, uploadRepository, appScope) }
     val mediaSessionManager = remember { DesktopMediaSessionManager() }
@@ -284,6 +351,9 @@ fun main() = application {
             mediaEngine = mediaEngine,
             recentPlaybackManager = recentPlaybackManager,
             mediaSessionManager = mediaSessionManager,
+            sessionTracker = musicSessionTracker,
+            statsSyncManager = statsSyncManager,
+            liveStatsWsClient = liveStatsWsClient,
             scope = appScope
         )
     }
@@ -300,6 +370,7 @@ fun main() = application {
             tokenManager = tokenManager,
             mediaSessionManager = mediaSessionManager,
             preferencesStore = preferencesStore,
+            statsSyncManager = statsSyncManager,
             scope = appScope
         )
     }
@@ -317,23 +388,88 @@ fun main() = application {
     }
     val musicViewModel = remember { MusicViewModel(appScope, tokenManager) }
     val mediaHubViewModel = remember { MediaHubViewModel(appScope, watchLibraryManager) }
+    val appUpdateManager = remember { AppUpdateManager() }
 
-    DisposableEffect(authRepository, mediaEngine, mediaSessionManager, networkManager) {
+    DisposableEffect(authRepository, mediaEngine, mediaSessionManager, networkManager, liveStatsWsClient) {
         val refreshJob = authRepository.startProactiveRefreshLoop(appScope)
         networkManager.start(appScope)
+        recentPlaybackManager.onTombstoneAdded = {
+            appScope.launch(Dispatchers.IO) { statsSyncManager.syncPlaybackProgress() }
+        }
+        statsSyncManager.artworkBytesProvider = { songKey ->
+            val currentMusic = musicController.uiState.value
+            val matchedTrack = currentMusic.queue.firstOrNull { item ->
+                SongKeyHelper.buildSongKey(item.title, item.artist) == songKey
+            } ?: currentMusic.activeTrack
+            val artUrl = matchedTrack?.artworkUrl?.takeIf { it.isNotBlank() } ?: currentMusic.artworkUrl
+            val bmp = loadRemoteImageBitmap(artUrl, posterCache = posterCache, svgMaxSizePx = 320)
+            if (bmp != null) {
+                runCatching {
+                    val awtImg = bmp.toAwtImage()
+                    val rgb = BufferedImage(awtImg.width, awtImg.height, BufferedImage.TYPE_INT_RGB)
+                    val g = rgb.createGraphics()
+                    g.drawImage(awtImg, 0, 0, null)
+                    g.dispose()
+                    ByteArrayOutputStream().use { baos ->
+                        ImageIO.write(rgb, "jpg", baos)
+                        baos.toByteArray()
+                    }
+                }.getOrNull()
+            } else {
+                null
+            }
+        }
+        liveStatsWsClient.onRemoteCommand = { cmd ->
+            if (videoController.isPlayerOpen.value) {
+                when (cmd) {
+                    RemotePlaybackCommand.PlayPause -> videoController.togglePlayPause()
+                    RemotePlaybackCommand.Next -> videoController.playNextEpisode()
+                    RemotePlaybackCommand.Previous -> videoController.playPreviousEpisode()
+                    is RemotePlaybackCommand.Seek -> videoController.seekTo(cmd.positionMs)
+                }
+            } else if (musicController.uiState.value.isActive) {
+                when (cmd) {
+                    RemotePlaybackCommand.PlayPause -> musicController.togglePlayPause()
+                    RemotePlaybackCommand.Next -> musicController.playNext()
+                    RemotePlaybackCommand.Previous -> musicController.playPrevious()
+                    is RemotePlaybackCommand.Seek -> musicController.seekTo(cmd.positionMs)
+                }
+            }
+        }
         onDispose {
             networkManager.stop()
+            liveStatsWsClient.stop()
             refreshJob.cancel()
             videoController.closePlayer()
             musicController.stop()
             mediaEngine.release()
             mediaSessionManager.release()
+            singleInstanceGuard.close()
+            JmDnsServerDiscovery.terminateActiveSubprocesses()
         }
     }
 
     val prefs by preferencesStore.preferences.collectAsState()
     val session by tokenManager.session.collectAsState()
     val networkState by networkManager.state.collectAsState()
+
+    LaunchedEffect(Unit) {
+        appScope.launch(Dispatchers.IO) {
+            runCatching { statsBackupManager.ensureDailyBackupIfDue() }
+        }
+    }
+
+    LaunchedEffect(session?.serverUri, session?.accessToken) {
+        val activeSession = session
+        if (activeSession != null && activeSession.serverUri.isNotBlank() && activeSession.accessToken.isNotBlank()) {
+            appScope.launch(Dispatchers.IO) {
+                statsSyncManager.onLoggedIn()
+            }
+            liveStatsWsClient.restart(appScope)
+        } else {
+            liveStatsWsClient.stop()
+        }
+    }
 
     var lastToastServerUri by remember { mutableStateOf(tokenManager.getServerUri().orEmpty()) }
     LaunchedEffect(networkState.serverUri) {
@@ -457,10 +593,14 @@ fun main() = application {
 
     Window(
         onCloseRequest = {
+            networkManager.stop()
+            liveStatsWsClient.stop()
             videoController.closePlayer()
             musicController.stop()
             mediaEngine.release()
             mediaSessionManager.release()
+            singleInstanceGuard.close()
+            JmDnsServerDiscovery.terminateActiveSubprocesses()
             exitApplication()
         },
         state = windowState,
@@ -723,10 +863,21 @@ fun main() = application {
             LaunchedEffect(window) {
                 window.minimumSize = Dimension(980, 660)
                 val raiseWindow: () -> Unit = {
-                    refocusComposeCanvas(window, bringToFront = true)
+                    SwingUtilities.invokeLater {
+                        windowState.isMinimized = false
+                        if (!window.isVisible) {
+                            window.isVisible = true
+                        }
+                        val state = window.extendedState
+                        if ((state and Frame.ICONIFIED) != 0) {
+                            window.extendedState = state and Frame.ICONIFIED.inv()
+                        }
+                        refocusComposeCanvas(window, bringToFront = true)
+                    }
                 }
                 videoController.onRaiseWindow = raiseWindow
                 musicController.onRaiseWindow = raiseWindow
+                singleInstanceGuard.registerFocusHandler(raiseWindow)
             }
             LaunchedEffect(isMusicImmersiveOpen, isPlayerOpen, windowState.placement, restoreMaximizedPending) {
                 if (restoreMaximizedPending) return@LaunchedEffect
@@ -870,6 +1021,18 @@ fun main() = application {
                         },
                         onSwitchServerUri = { uri, name -> switchServerUri(uri, name) },
                         onSaveTunnelUri = { raw -> networkManager.setTunnelServerUri(raw) },
+                        appUpdateManager = appUpdateManager,
+                        musicStatsDb = musicStatsDb,
+                        statsSyncManager = statsSyncManager,
+                        statsBackupManager = statsBackupManager,
+                        onSyncStatsNow = {
+                            appScope.launch(Dispatchers.IO) {
+                                val ok = statsSyncManager.onLoggedIn()
+                                liveStatsWsClient.restart(appScope)
+                                if (ok) AaxionToast.success("Playback stats & resume synced")
+                                else AaxionToast.show("Saved locally; server sync unavailable")
+                            }
+                        },
                         onRefreshPing = {
                             val wasUnreachable = networkState.isReachable == false
                             networkManager.requestPingRefresh()
@@ -976,6 +1139,11 @@ fun main() = application {
                 }
             }
         }
+        }
+        }
+    } finally {
+        runCatching { singleInstanceGuard.close() }
+        runCatching { JmDnsServerDiscovery.terminateActiveSubprocesses() }
     }
 }
 
@@ -1013,6 +1181,11 @@ private fun AaxionDesktopShell(
     onCheckAllIps: () -> Unit,
     onSwitchServerUri: (String, String) -> Unit,
     onSaveTunnelUri: (String) -> Unit,
+    appUpdateManager: AppUpdateManager,
+    musicStatsDb: MusicStatsDb,
+    statsSyncManager: StatsSyncManager,
+    statsBackupManager: StatsBackupManager,
+    onSyncStatsNow: () -> Unit,
     onRefreshPing: () -> Unit,
     onLogout: () -> Unit
 ) {
@@ -1307,7 +1480,8 @@ private fun AaxionDesktopShell(
                             onNavigateToMusic = { onSelectTab(DesktopNavTab.MUSIC) },
                             onNavigateToStorage = { onSelectTab(DesktopNavTab.STORAGE) },
                             onNavigateToMediaHub = { onSelectTab(DesktopNavTab.MEDIA_HUB) },
-                            onNavigateToSettings = { onSelectTab(DesktopNavTab.SETTINGS) }
+                            onNavigateToSettings = { onSelectTab(DesktopNavTab.SETTINGS) },
+                            onOpenImmersiveMusic = onOpenImmersiveMusic
                         )
                         DesktopNavTab.DRIVE -> DriveFilesView(
                             viewModel = driveViewModel,
@@ -1335,6 +1509,8 @@ private fun AaxionDesktopShell(
                             activeRawPath = musicState.rawPath,
                             isPlaying = musicState.isPlaying,
                             musicState = musicState,
+                            recentPlaybackManager = recentPlaybackManager,
+                            musicController = musicController,
                             onTypingFocusChanged = onMusicTypingFocusChanged,
                             onPlayQueue = { tracks, startIndex, shuffle ->
                                 val queue = tracks.map { track ->
@@ -1349,11 +1525,18 @@ private fun AaxionDesktopShell(
                                         artist = track.displayArtist,
                                         album = track.album.ifBlank { "Single" },
                                         fileSize = track.size,
+                                        imagePath = track.imagePath,
                                         subsPath = track.subsPath,
-                                        ytUri = track.ytUri
+                                        ytUri = track.ytUri,
+                                        isLibraryTrack = true
                                     )
                                 }
-                                musicController.playQueue(items = queue, startIndex = startIndex, shuffle = shuffle)
+                                musicController.playQueue(
+                                    items = queue,
+                                    startIndex = startIndex,
+                                    shuffle = shuffle,
+                                    queueLabel = "Music Library"
+                                )
                             },
                             onSelectQueueIndex = { idx ->
                                 if (musicState.queue.isNotEmpty()) {
@@ -1398,7 +1581,12 @@ private fun AaxionDesktopShell(
                             isServerReachable = networkState.isReachable,
                             isDiscoveringLanServer = isDiscoveringLanServer,
                             onDiscoverLanServer = onDiscoverLanServer,
-                            onSaveTunnelUri = onSaveTunnelUri
+                            onSaveTunnelUri = onSaveTunnelUri,
+                            updateManager = appUpdateManager,
+                            musicStatsDb = musicStatsDb,
+                            statsSyncManager = statsSyncManager,
+                            statsBackupManager = statsBackupManager,
+                            onSyncNow = onSyncStatsNow
                         )
                         DesktopNavTab.NETWORK -> NetworkManagerScreen(
                             session = session,

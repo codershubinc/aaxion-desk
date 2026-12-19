@@ -8,9 +8,11 @@ import com.google.gson.annotations.SerializedName
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.net.InetAddress
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.UUID
 
 data class SavedServerProfile(
     @SerializedName("uri") val uri: String,
@@ -36,7 +38,9 @@ data class DesktopPreferences(
     @SerializedName("preferred_audio_raw_name") val preferredAudioRawName: String? = null,
     @SerializedName("preferred_subtitle_lang") val preferredSubtitleLang: String? = null,
     @SerializedName("preferred_subtitle_raw_name") val preferredSubtitleRawName: String? = null,
-    @SerializedName("subtitles_enabled") val subtitlesEnabled: Boolean? = null
+    @SerializedName("subtitles_enabled") val subtitlesEnabled: Boolean? = null,
+    @SerializedName("track_prefs_updated_at_ms") val trackPrefsUpdatedAtMs: Long = 0L,
+    @SerializedName("stats_device_id") val statsDeviceId: String = ""
 ) {
     val accentTheme: AccentTheme
         get() = AccentTheme.fromId(accentThemeId)
@@ -153,7 +157,8 @@ class PreferencesStore(
         update {
             it.copy(
                 preferredAudioLang = cleanLang,
-                preferredAudioRawName = cleanRaw
+                preferredAudioRawName = cleanRaw,
+                trackPrefsUpdatedAtMs = System.currentTimeMillis()
             )
         }
     }
@@ -165,13 +170,19 @@ class PreferencesStore(
             it.copy(
                 subtitlesEnabled = true,
                 preferredSubtitleLang = cleanLang,
-                preferredSubtitleRawName = cleanRaw
+                preferredSubtitleRawName = cleanRaw,
+                trackPrefsUpdatedAtMs = System.currentTimeMillis()
             )
         }
     }
 
     fun setSubtitlesEnabled(enabled: Boolean) {
-        update { it.copy(subtitlesEnabled = enabled) }
+        update {
+            it.copy(
+                subtitlesEnabled = enabled,
+                trackPrefsUpdatedAtMs = System.currentTimeMillis()
+            )
+        }
     }
 
     fun clearTrackPreferences() {
@@ -181,9 +192,52 @@ class PreferencesStore(
                 preferredAudioRawName = null,
                 preferredSubtitleLang = null,
                 preferredSubtitleRawName = null,
-                subtitlesEnabled = null
+                subtitlesEnabled = null,
+                trackPrefsUpdatedAtMs = System.currentTimeMillis()
             )
         }
+    }
+
+    fun applyRemoteTrackPreferencesIfNewer(
+        preferredAudioLang: String?,
+        preferredSubtitleLang: String?,
+        subtitlesEnabled: Boolean?,
+        updatedAtMs: Long
+    ): Boolean {
+        if (updatedAtMs <= 0L) return false
+        synchronized(lock) {
+            val existing = _preferences.value
+            if (updatedAtMs <= existing.trackPrefsUpdatedAtMs) return false
+            val updated = existing.copy(
+                preferredAudioLang = preferredAudioLang?.trim()?.takeIf { it.isNotBlank() } ?: existing.preferredAudioLang,
+                preferredSubtitleLang = preferredSubtitleLang?.trim()?.takeIf { it.isNotBlank() } ?: existing.preferredSubtitleLang,
+                subtitlesEnabled = subtitlesEnabled ?: existing.subtitlesEnabled,
+                trackPrefsUpdatedAtMs = updatedAtMs
+            )
+            writeToDisk(updated)
+            _preferences.value = updated
+            return true
+        }
+    }
+
+    fun getOrCreateStatsDeviceId(): String {
+        val existing = current.statsDeviceId.trim()
+        if (existing.isNotBlank()) return existing
+        synchronized(lock) {
+            val rechecked = _preferences.value.statsDeviceId.trim()
+            if (rechecked.isNotBlank()) return rechecked
+            val generated = UUID.randomUUID().toString()
+            val updated = _preferences.value.copy(statsDeviceId = generated)
+            writeToDisk(updated)
+            _preferences.value = updated
+            return generated
+        }
+    }
+
+    fun getStatsDeviceName(): String {
+        return runCatching { InetAddress.getLocalHost().hostName?.trim()?.takeIf { it.isNotBlank() } }
+            .getOrNull()
+            ?: "AaxionDesk"
     }
 
     private fun loadFromDisk(): DesktopPreferences {
@@ -225,7 +279,8 @@ class PreferencesStore(
         preferredAudioLang = preferredAudioLang?.trim()?.takeIf { it.isNotBlank() },
         preferredAudioRawName = preferredAudioRawName?.trim()?.takeIf { it.isNotBlank() },
         preferredSubtitleLang = preferredSubtitleLang?.trim()?.takeIf { it.isNotBlank() },
-        preferredSubtitleRawName = preferredSubtitleRawName?.trim()?.takeIf { it.isNotBlank() }
+        preferredSubtitleRawName = preferredSubtitleRawName?.trim()?.takeIf { it.isNotBlank() },
+        statsDeviceId = statsDeviceId.orEmpty().trim()
     )
 
     fun isWatchLibraryConfigured(): Boolean =

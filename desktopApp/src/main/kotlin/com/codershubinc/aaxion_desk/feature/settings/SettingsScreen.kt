@@ -22,18 +22,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SystemUpdateAlt
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,20 +54,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.AppConstants
 import com.codershubinc.aaxion_desk.core.data.DesktopAppPaths
+import com.codershubinc.aaxion_desk.core.data.MusicStatsDb
 import com.codershubinc.aaxion_desk.core.data.PreferencesStore
+import com.codershubinc.aaxion_desk.core.data.StatsBackupManager
 import com.codershubinc.aaxion_desk.core.model.AccentTheme
 import com.codershubinc.aaxion_desk.core.model.IconPackTheme
 import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
 import com.codershubinc.aaxion_desk.core.network.NetworkRouting
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionDynamicBrandWordmark
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionToast
-import com.codershubinc.aaxion_desk.ui.designsystem.ActionCardDivider
-import com.codershubinc.aaxion_desk.ui.designsystem.ActionSectionCard
-import com.codershubinc.aaxion_desk.ui.designsystem.DesktopPlatformActions
-import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
-import com.codershubinc.aaxion_desk.ui.designsystem.components.AaxionBrandIcon
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.core.network.ServerSyncSupport
+import com.codershubinc.aaxion_desk.core.network.StatsSyncManager
+import com.codershubinc.aaxion_desk.core.update.AppUpdateManager
+import com.codershubinc.aaxion_desk.core.update.AppUpdateStatus
+import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
+import com.codershubinc.aaxion_desk.ui.components.AaxionDynamicBrandWordmark
+import com.codershubinc.aaxion_desk.ui.components.AaxionToast
+import com.codershubinc.aaxion_desk.ui.components.ActionCardDivider
+import com.codershubinc.aaxion_desk.ui.components.ActionSectionCard
+import com.codershubinc.aaxion_desk.platform.DesktopPlatformActions
+import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandIcon
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.AccentAmber
@@ -76,7 +90,14 @@ import com.codershubinc.aaxion_desk.ui.theme.Surface2
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.awt.FileDialog
+import java.awt.Frame
 import java.nio.file.Path
+import java.nio.file.Paths
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -86,7 +107,12 @@ fun SettingsScreen(
     isServerReachable: Boolean? = null,
     isDiscoveringLanServer: Boolean = false,
     onDiscoverLanServer: (() -> Unit)? = null,
-    onSaveTunnelUri: ((String) -> Unit)? = null
+    onSaveTunnelUri: ((String) -> Unit)? = null,
+    updateManager: AppUpdateManager = remember { AppUpdateManager() },
+    musicStatsDb: MusicStatsDb? = null,
+    statsSyncManager: StatsSyncManager? = null,
+    statsBackupManager: StatsBackupManager? = null,
+    onSyncNow: (() -> Unit)? = null
 ) {
     val prefs by preferencesStore.preferences.collectAsState()
     val accent = AaxionTheme.accent
@@ -269,7 +295,22 @@ fun SettingsScreen(
                         DesktopPathRow(label = "Config", path = DesktopAppPaths.configDir)
                         DesktopPathRow(label = "Cache", path = DesktopAppPaths.cacheDir)
                         DesktopPathRow(label = "Data", path = DesktopAppPaths.dataDir)
+                        ActionCardDivider()
+                        AboutUpdaterSection(
+                            updateManager = updateManager,
+                            accentColor = accent
+                        )
                     }
+                }
+
+                if (musicStatsDb != null) {
+                    PlaybackTelemetryBackupCard(
+                        musicStatsDb = musicStatsDb,
+                        statsSyncManager = statsSyncManager,
+                        statsBackupManager = statsBackupManager,
+                        onSyncNow = onSyncNow,
+                        accentColor = accent
+                    )
                 }
             }
 
@@ -548,5 +589,395 @@ private fun SettingsTextField(
             cursorBrush = SolidColor(accentColor),
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+@Composable
+private fun AboutUpdaterSection(
+    updateManager: AppUpdateManager,
+    accentColor: Color
+) {
+    val status by updateManager.status.collectAsState()
+    val updaterScope = rememberCoroutineScope()
+
+    val (badgeText, badgeColor) = when (val s = status) {
+        is AppUpdateStatus.Idle -> "v${AppConstants.VERSION_NAME}" to TextTertiary
+        is AppUpdateStatus.Checking -> "CHECKING" to AccentAmber
+        is AppUpdateStatus.UpToDate -> "UP TO DATE" to AccentEmerald
+        is AppUpdateStatus.UpdateAvailable -> "v${s.latestVersion} READY" to AccentEmerald
+        is AppUpdateStatus.Downloading -> "${(s.progressFraction * 100f).roundToInt()}%" to accentColor
+        is AppUpdateStatus.ReadyToInstall -> "DOWNLOADED" to AccentEmerald
+        is AppUpdateStatus.Error -> "ERROR" to AaxionDanger
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "APP UPDATER",
+                color = TextTertiary,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp
+            )
+            Text(
+                text = badgeText,
+                color = badgeColor,
+                fontFamily = JetBrainsMono,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        when (val s = status) {
+            is AppUpdateStatus.Idle -> {
+                Text(
+                    text = "Check GitHub Releases (${ApiEndpoints.GITHUB.OWNER}/${ApiEndpoints.GITHUB.REPO}) for newer desktop installers.",
+                    color = TextSecondary,
+                    fontSize = 11.5.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassTonalButton(
+                        text = "Check for Updates",
+                        icon = Icons.Default.SystemUpdateAlt,
+                        accentColor = accentColor,
+                        isPrimary = true,
+                        onClick = { updaterScope.launch { updateManager.checkForUpdates() } }
+                    )
+                    GlassTonalButton(
+                        text = "Releases",
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        onClick = { DesktopPlatformActions.openUrl(ApiEndpoints.GITHUB.RELEASES_PAGE_URL) }
+                    )
+                }
+            }
+
+            is AppUpdateStatus.Checking -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = accentColor,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Checking for updates...",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            is AppUpdateStatus.UpToDate -> {
+                Text(
+                    text = "AaxionDesk v${s.currentVersion} is up to date (${s.latestTag}).",
+                    color = AccentEmerald,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassTonalButton(
+                        text = "Check Again",
+                        icon = Icons.Default.Refresh,
+                        accentColor = accentColor,
+                        onClick = { updaterScope.launch { updateManager.checkForUpdates() } }
+                    )
+                    GlassTonalButton(
+                        text = "Releases",
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        onClick = { DesktopPlatformActions.openUrl(ApiEndpoints.GITHUB.RELEASES_PAGE_URL) }
+                    )
+                }
+            }
+
+            is AppUpdateStatus.UpdateAvailable -> {
+                Text(
+                    text = "${s.releaseName} is available (installed: v${s.currentVersion}).",
+                    color = TextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (s.releaseNotes.isNotBlank()) {
+                    Text(
+                        text = s.releaseNotes,
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (s.downloadUrl.isNotBlank()) {
+                        val sizeTag = s.assetSizeBytes.takeIf { it > 0L }
+                            ?.let { " (${StringFormatters.formatFileSize(it)})" }
+                            .orEmpty()
+                        GlassTonalButton(
+                            text = "Download Update$sizeTag",
+                            icon = Icons.Default.Download,
+                            accentColor = AccentEmerald,
+                            isPrimary = true,
+                            onClick = { updaterScope.launch { updateManager.downloadUpdate(s) } }
+                        )
+                    }
+                    GlassTonalButton(
+                        text = "Release Notes",
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        onClick = { DesktopPlatformActions.openUrl(s.releasePageUrl) }
+                    )
+                }
+            }
+
+            is AppUpdateStatus.Downloading -> {
+                Text(
+                    text = "Downloading ${s.assetName}...",
+                    color = TextSecondary,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                LinearProgressIndicator(
+                    progress = { s.progressFraction },
+                    color = accentColor,
+                    trackColor = Surface2,
+                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(CornerRadiusPill))
+                )
+                val progressText = buildString {
+                    append(StringFormatters.formatFileSize(s.bytesDownloaded))
+                    if (s.totalBytes > 0L) {
+                        append(" / ")
+                        append(StringFormatters.formatFileSize(s.totalBytes))
+                    }
+                }
+                Text(
+                    text = progressText,
+                    color = TextTertiary,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 10.5.sp
+                )
+            }
+
+            is AppUpdateStatus.ReadyToInstall -> {
+                Text(
+                    text = "Update v${s.version} downloaded: ${s.downloadedFile.fileName}",
+                    color = AccentEmerald,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassTonalButton(
+                        text = "Open Installer",
+                        icon = Icons.Default.SystemUpdateAlt,
+                        accentColor = AccentEmerald,
+                        isPrimary = true,
+                        onClick = {
+                            if (!DesktopPlatformActions.openLocalFile(s.downloadedFile)) {
+                                AaxionToast.error("Unable to open ${s.downloadedFile.fileName}")
+                            }
+                        }
+                    )
+                    GlassTonalButton(
+                        text = "Open Folder",
+                        icon = Icons.Default.FolderOpen,
+                        onClick = {
+                            val dir = s.downloadedFile.parent ?: s.downloadedFile
+                            DesktopPlatformActions.openLocalFile(dir)
+                        }
+                    )
+                }
+            }
+
+            is AppUpdateStatus.Error -> {
+                Text(
+                    text = s.message,
+                    color = AaxionDanger,
+                    fontSize = 11.5.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassTonalButton(
+                        text = "Retry",
+                        icon = Icons.Default.Refresh,
+                        accentColor = accentColor,
+                        onClick = { updaterScope.launch { updateManager.checkForUpdates() } }
+                    )
+                    GlassTonalButton(
+                        text = "Releases Page",
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        onClick = { DesktopPlatformActions.openUrl(s.releasePageUrl) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlaybackTelemetryBackupCard(
+    musicStatsDb: MusicStatsDb,
+    statsSyncManager: StatsSyncManager?,
+    statsBackupManager: StatsBackupManager?,
+    onSyncNow: (() -> Unit)?,
+    accentColor: Color
+) {
+    val summary by musicStatsDb.summary.collectAsState()
+    val syncStatus = statsSyncManager?.status?.collectAsState()?.value
+    val scope = rememberCoroutineScope()
+    var confirmWipe by remember { mutableStateOf(false) }
+
+    ActionSectionCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "PLAYBACK SYNC & LOCAL BACKUPS",
+                    color = TextTertiary,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                )
+                val badgeText = when (syncStatus?.serverSupport) {
+                    ServerSyncSupport.SUPPORTED -> "SYNC READY"
+                    ServerSyncSupport.UNSUPPORTED_PRE_UPGRADE -> "LOCAL ONLY"
+                    else -> "LOCAL FIRST"
+                }
+                val badgeColor = when (syncStatus?.serverSupport) {
+                    ServerSyncSupport.SUPPORTED -> AccentEmerald
+                    ServerSyncSupport.UNSUPPORTED_PRE_UPGRADE -> AccentAmber
+                    else -> accentColor
+                }
+                Text(
+                    text = badgeText,
+                    color = badgeColor,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Text(
+                text = "Plays: ${summary.totalPlays} (${summary.todayPlays} today) • Listen: ${StringFormatters.formatDurationMs(summary.totalListenMs)} • Pending Sync: ${summary.unsyncedCount}",
+                color = TextPrimary,
+                style = MonoSmall
+            )
+            if (syncStatus != null) {
+                Text(
+                    text = syncStatus.statusNote,
+                    color = TextSecondary,
+                    fontSize = 11.5.sp
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (statsSyncManager != null) {
+                    GlassTonalButton(
+                        text = if (syncStatus?.isSyncing == true) "Syncing..." else "Sync Now",
+                        icon = Icons.Default.Refresh,
+                        accentColor = accentColor,
+                        isPrimary = true,
+                        onClick = {
+                            if (syncStatus?.isSyncing != true) {
+                                if (onSyncNow != null) {
+                                    onSyncNow()
+                                } else {
+                                    scope.launch(Dispatchers.IO) {
+                                        val ok = statsSyncManager.onLoggedIn()
+                                        withContext(Dispatchers.Main) {
+                                            if (ok) AaxionToast.success("Playback stats & resume synced")
+                                            else AaxionToast.show("Saved locally; server sync unavailable")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    )
+                }
+
+                if (statsBackupManager != null) {
+                    GlassTonalButton(
+                        text = "Export Backup",
+                        icon = Icons.Default.Save,
+                        accentColor = accentColor,
+                        onClick = {
+                            scope.launch(Dispatchers.IO) {
+                                val dialog = withContext(Dispatchers.Main) {
+                                    FileDialog(null as Frame?, "Export Playback Backup", FileDialog.SAVE).apply {
+                                        file = "aaxion_playback_backup.json.gz"
+                                        isVisible = true
+                                    }
+                                }
+                                val dir = dialog.directory
+                                val name = dialog.file
+                                if (!dir.isNullOrBlank() && !name.isNullOrBlank()) {
+                                    val dest = Paths.get(dir, name)
+                                    runCatching { statsBackupManager.exportBackupToFile(dest) }
+                                        .onSuccess { AaxionToast.success("Backup saved to ${it.fileName}") }
+                                        .onFailure { AaxionToast.error("Export failed: ${it.message}") }
+                                }
+                            }
+                        }
+                    )
+                    GlassTonalButton(
+                        text = "Import & Merge",
+                        icon = Icons.Default.Download,
+                        onClick = {
+                            scope.launch(Dispatchers.IO) {
+                                val dialog = withContext(Dispatchers.Main) {
+                                    FileDialog(null as Frame?, "Import Playback Backup", FileDialog.LOAD).apply {
+                                        isVisible = true
+                                    }
+                                }
+                                val dir = dialog.directory
+                                val name = dialog.file
+                                if (!dir.isNullOrBlank() && !name.isNullOrBlank()) {
+                                    val src = Paths.get(dir, name)
+                                    runCatching { statsBackupManager.importBackupFromFile(src) }
+                                        .onSuccess { res ->
+                                            AaxionToast.success("Merged ${res.musicSessionsMerged} plays & ${res.playbackItemsMerged} video states")
+                                        }
+                                        .onFailure { AaxionToast.error("Import failed: ${it.message}") }
+                                }
+                            }
+                        }
+                    )
+                }
+
+                GlassTonalButton(
+                    text = if (confirmWipe) "Click Again to Wipe History" else "Wipe Local Stats",
+                    icon = Icons.Default.DeleteSweep,
+                    accentColor = AaxionDanger,
+                    onClick = {
+                        if (!confirmWipe) {
+                            confirmWipe = true
+                        } else {
+                            confirmWipe = false
+                            scope.launch(Dispatchers.IO) {
+                                musicStatsDb.wipeAllData()
+                                AaxionToast.show("Local music stats wiped")
+                            }
+                        }
+                    }
+                )
+            }
+
+            if (statsBackupManager != null) {
+                val backupDir = DesktopAppPaths.dataDir.resolve("backups")
+                DesktopPathRow(label = "Backups (7d rolling)", path = backupDir)
+            }
+        }
     }
 }
