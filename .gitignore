@@ -1,10 +1,24 @@
+# Gradle / Kotlin / Build outputs
 .gradle/
 .kotlin/
 build/
 **/build/
-.idea/
-*.iml
-local.properties
-.DS_Store
 out/
 dist/
+
+# IDE & Editor local state
+.idea/
+*.iml
+.vscode/
+local.properties
+
+# Agent local scratch / machine-specific files (keep tracked .agent/*.md docs)
+.agent/scratch/
+.agent/tmp/
+.agent/*.local.*
+
+# Logs, crashes & OS artifacts
+*.log
+*.hprof
+.DS_Store
+Thumbs.db
