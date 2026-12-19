@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_desk.feature.music
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,19 +21,30 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +53,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -48,18 +64,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
-import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.util.TimeFormatHelper
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
-import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TimeFormatHelper
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandIconAsset
+import com.codershubinc.aaxion_desk.ui.components.RemoteImage
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
+import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_desk.ui.theme.GlassHairline
 import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_desk.ui.theme.ModernSans
 import com.codershubinc.aaxion_desk.ui.theme.StageQueueGlass
 import com.codershubinc.aaxion_desk.ui.theme.Surface2
+import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
@@ -76,9 +95,13 @@ internal fun TranslucentQueuePanel(
     onSearchQueryChange: (String) -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
     onCloseSearch: () -> Unit,
-    onSelectTrack: (Int) -> Unit
+    onSelectTrack: (Int) -> Unit,
+    onPlayNext: (Int) -> Unit = {},
+    onMoveTrack: (fromIndex: Int, toIndex: Int) -> Unit = { _, _ -> },
+    onRemoveTrack: (Int) -> Unit = {}
 ) {
     val listState = rememberLazyListState()
+    var contextMenuTrackIdx by remember(queue) { mutableStateOf<Int?>(null) }
     LaunchedEffect(currentIndex) {
         if (currentIndex in queue.indices && searchQuery.isBlank()) {
             listState.animateScrollToItem(currentIndex)
@@ -227,117 +250,293 @@ internal fun TranslucentQueuePanel(
             ) { pos ->
                 val (idx, item) = indexedItems[pos]
                 val isCurrent = idx == currentIndex
+                val isMenuOpen = contextMenuTrackIdx == idx
                 val hoverInteraction = remember { MutableInteractionSource() }
                 val isHovered by hoverInteraction.collectIsHoveredAsState()
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(CornerRadiusSmall))
-                        .hoverable(interactionSource = hoverInteraction)
-                        .background(
-                            when {
-                                isCurrent -> primaryAccent.copy(alpha = 0.10f)
-                                isHovered -> Color.White.copy(alpha = 0.05f)
-                                else -> Color.Transparent
-                            }
-                        )
-                        .pointerHand()
-                        .clickable { onSelectTrack(idx) },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // 3.dp left-edge accent bar on active row
-                    Box(
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
                         modifier = Modifier
-                            .width(3.dp)
-                            .height(34.dp)
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(CornerRadiusSmall))
-                            .background(if (isCurrent) primaryAccent else Color.Transparent)
-                    )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(CornerRadiusSmall))
-                            .background(Surface2),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (!item.artworkUrl.isNullOrBlank()) {
-                            RemoteImage(
-                                url = item.artworkUrl,
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                svgMaxSizePx = 160,
-                                modifier = Modifier.fillMaxSize(),
-                                placeholder = {
-                                    AaxionBrandArtwork(
-                                        asset = AaxionBrandIconAsset.MUSIC_LOGO,
-                                        contentDescription = item.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
+                            .hoverable(interactionSource = hoverInteraction)
+                            .background(
+                                when {
+                                    isCurrent -> primaryAccent.copy(alpha = 0.10f)
+                                    isMenuOpen -> Color.White.copy(alpha = 0.09f)
+                                    isHovered -> Color.White.copy(alpha = 0.05f)
+                                    else -> Color.Transparent
                                 }
                             )
-                        } else {
-                            AaxionBrandArtwork(
-                                asset = AaxionBrandIconAsset.MUSIC_LOGO,
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = item.title,
-                            color = if (isCurrent) primaryAccent else TextPrimary,
-                            fontSize = 12.5.sp,
-                            fontFamily = ModernSans,
-                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = item.artist.ifBlank { item.subtitle },
-                            color = TextSecondary.copy(alpha = 0.80f),
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(end = 8.dp)
+                            .pointerHand()
+                            .pointerInput(idx) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                            event.changes.forEach { it.consume() }
+                                            contextMenuTrackIdx = idx
+                                        }
+                                    }
+                                }
+                            }
+                            .clickable { onSelectTrack(idx) },
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (item.durationMs > 0L) {
-                            Text(
-                                text = TimeFormatHelper.formatDuration(item.durationMs),
-                                style = TextStyle(
-                                    color = if (isCurrent) primaryAccent.copy(alpha = 0.85f) else TextTertiary,
-                                    fontFamily = JetBrainsMono,
-                                    fontSize = 10.5.sp,
-                                    fontFeatureSettings = "tnum"
+                        // 3.dp left-edge accent bar on active row
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(CornerRadiusSmall))
+                                .background(if (isCurrent) primaryAccent else Color.Transparent)
+                        )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(CornerRadiusSmall))
+                                .background(Surface2),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!item.artworkUrl.isNullOrBlank()) {
+                                RemoteImage(
+                                    url = item.artworkUrl,
+                                    contentDescription = item.title,
+                                    contentScale = ContentScale.Crop,
+                                    svgMaxSizePx = 160,
+                                    modifier = Modifier.fillMaxSize(),
+                                    placeholder = {
+                                        AaxionBrandArtwork(
+                                            asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                                            contentDescription = item.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
                                 )
+                            } else {
+                                AaxionBrandArtwork(
+                                    asset = AaxionBrandIconAsset.MUSIC_LOGO,
+                                    contentDescription = item.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title,
+                                color = if (isCurrent) primaryAccent else TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontFamily = ModernSans,
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = item.artist.ifBlank { item.subtitle },
+                                color = TextSecondary.copy(alpha = 0.80f),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        if (isCurrent) {
-                            MiniQueueEqualizerIcon(isPlaying = isPlaying, tint = primaryAccent)
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(end = 8.dp)
+                        ) {
+                            if (item.durationMs > 0L) {
+                                Text(
+                                    text = TimeFormatHelper.formatDuration(item.durationMs),
+                                    style = TextStyle(
+                                        color = if (isCurrent) primaryAccent.copy(alpha = 0.85f) else TextTertiary,
+                                        fontFamily = JetBrainsMono,
+                                        fontSize = 10.5.sp,
+                                        fontFeatureSettings = "tnum"
+                                    )
+                                )
+                            }
+                            if (isCurrent) {
+                                MiniQueueEqualizerIcon(isPlaying = isPlaying, tint = primaryAccent)
+                            }
                         }
                     }
+
+                    QueueTrackContextMenu(
+                        expanded = isMenuOpen,
+                        item = item,
+                        trackIndex = idx,
+                        currentIndex = currentIndex,
+                        queueSize = queue.size,
+                        primaryAccent = primaryAccent,
+                        onDismiss = {
+                            if (contextMenuTrackIdx == idx) contextMenuTrackIdx = null
+                        },
+                        onPlayNow = { onSelectTrack(idx) },
+                        onPlayNext = { onPlayNext(idx) },
+                        onMoveUp = { onMoveTrack(idx, idx - 1) },
+                        onMoveDown = { onMoveTrack(idx, idx + 1) },
+                        onRemove = { onRemoveTrack(idx) }
+                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun QueueTrackContextMenu(
+    expanded: Boolean,
+    item: AudioQueueItem,
+    trackIndex: Int,
+    currentIndex: Int,
+    queueSize: Int,
+    primaryAccent: Color,
+    onDismiss: () -> Unit,
+    onPlayNow: () -> Unit,
+    onPlayNext: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val isCurrent = trackIndex == currentIndex
+    val isAlreadyNext = currentIndex >= 0 && trackIndex == currentIndex + 1
+
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.widthIn(min = 215.dp, max = 265.dp),
+        shape = RoundedCornerShape(CornerRadiusMedium),
+        containerColor = SurfaceModalOled,
+        border = BorderStroke(1.dp, GlassHairline)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(
+                text = if (isCurrent) "NOW PLAYING" else "#${trackIndex + 1} IN QUEUE",
+                fontFamily = JetBrainsMono,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.9.sp,
+                color = if (isCurrent) primaryAccent else TextTertiary
+            )
+            Text(
+                text = item.title,
+                fontFamily = ModernSans,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+            val sub = item.artist.ifBlank { item.subtitle }
+            if (sub.isNotBlank()) {
+                Text(
+                    text = sub,
+                    fontFamily = ModernSans,
+                    fontSize = 11.sp,
+                    color = TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        HorizontalDivider(color = GlassHairline)
+
+        if (!isCurrent) {
+            QueueContextMenuAction(
+                label = "Play Now",
+                icon = Icons.Default.PlayArrow,
+                tint = primaryAccent,
+                onClick = {
+                    onDismiss()
+                    onPlayNow()
+                }
+            )
+            QueueContextMenuAction(
+                label = if (isAlreadyNext) "Already Up Next" else "Play Next in Queue",
+                icon = Icons.AutoMirrored.Filled.QueueMusic,
+                enabled = !isAlreadyNext,
+                onClick = {
+                    onDismiss()
+                    onPlayNext()
+                }
+            )
+        }
+
+        QueueContextMenuAction(
+            label = "Move Up",
+            icon = Icons.Default.KeyboardArrowUp,
+            enabled = trackIndex > 0,
+            onClick = {
+                onDismiss()
+                onMoveUp()
+            }
+        )
+        QueueContextMenuAction(
+            label = "Move Down",
+            icon = Icons.Default.KeyboardArrowDown,
+            enabled = trackIndex < queueSize - 1,
+            onClick = {
+                onDismiss()
+                onMoveDown()
+            }
+        )
+
+        HorizontalDivider(color = GlassHairline)
+        QueueContextMenuAction(
+            label = "Remove from Queue",
+            icon = Icons.Default.DeleteOutline,
+            tint = AaxionDanger,
+            onClick = {
+                onDismiss()
+                onRemove()
+            }
+        )
+    }
+}
+
+@Composable
+private fun QueueContextMenuAction(
+    label: String,
+    icon: ImageVector,
+    tint: Color = TextPrimary,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val contentTint = if (enabled) tint else TextTertiary.copy(alpha = 0.55f)
+    DropdownMenuItem(
+        enabled = enabled,
+        leadingIcon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentTint,
+                modifier = Modifier.size(16.dp)
+            )
+        },
+        text = {
+            Text(
+                text = label,
+                fontFamily = ModernSans,
+                fontSize = 12.5.sp,
+                color = contentTint
+            )
+        },
+        onClick = onClick,
+        modifier = if (enabled) Modifier.pointerHand() else Modifier
+    )
 }
 
 @Composable

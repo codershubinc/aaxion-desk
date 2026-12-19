@@ -52,10 +52,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
-import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerController
+import com.codershubinc.aaxion_desk.platform.media.music.MusicPlayerController
 import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitlesRepository
 import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitlesState
-import com.codershubinc.aaxion_desk.ui.designsystem.loadRemoteImageBitmap
+import com.codershubinc.aaxion_desk.ui.components.loadRemoteImageBitmap
 import com.codershubinc.aaxion_desk.ui.theme.AaxionBg
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_desk.ui.theme.StageDeepBlueFallback
@@ -562,7 +562,10 @@ fun MusicImmersiveOverlay(
                         shuffle = state.isShuffle,
                         allowInitialShuffle = false
                     )
-                }
+                },
+                onPlayNext = { idx -> controller.playQueueItemNext(idx) },
+                onMoveTrack = { fromIdx, toIdx -> controller.moveQueueItem(fromIdx, toIdx) },
+                onRemoveTrack = { idx -> controller.removeQueueItem(idx) }
             )
         }
     }

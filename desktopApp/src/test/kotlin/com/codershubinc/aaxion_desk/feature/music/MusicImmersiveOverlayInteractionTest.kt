@@ -20,9 +20,9 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import java.awt.Component
 import java.awt.event.KeyEvent as AwtKeyEvent
-import com.codershubinc.aaxion_desk.core.media.engine.AaxionMediaEngine
+import com.codershubinc.aaxion_desk.platform.media.engine.AaxionMediaEngine
 import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
-import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerController
+import com.codershubinc.aaxion_desk.platform.media.music.MusicPlayerController
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDeskTheme
 import kotlinx.coroutines.CoroutineScope
@@ -276,6 +276,106 @@ class MusicImmersiveOverlayInteractionTest {
                 "Expected timeline tap to seek near midpoint (got ${controller.uiState.value.currentPositionMs})",
                 controller.uiState.value.currentPositionMs in 85_000L..115_000L
             )
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun immersiveQueueRightClickOpensContextMenuWithoutSelectingTrackAndInvokesActions() {
+        val tracks = listOf(
+            AudioQueueItem(
+                id = 1L,
+                title = "Blue Jeans",
+                artist = "Lana Del Rey",
+                album = "Born To Die",
+                streamUrl = "http://localhost/1.flac",
+                rawPath = "/music/1.flac",
+                durationMs = 200_000L
+            ),
+            AudioQueueItem(
+                id = 2L,
+                title = "Video Games",
+                artist = "Lana Del Rey",
+                album = "Born To Die",
+                streamUrl = "http://localhost/2.flac",
+                rawPath = "/music/2.flac",
+                durationMs = 220_000L
+            ),
+            AudioQueueItem(
+                id = 3L,
+                title = "Summertime Sadness",
+                artist = "Lana Del Rey",
+                album = "Born To Die",
+                streamUrl = "http://localhost/3.flac",
+                rawPath = "/music/3.flac",
+                durationMs = 240_000L
+            )
+        )
+
+        var selectedIdx: Int? = null
+        var playNextIdx: Int? = null
+        var movedPair: Pair<Int, Int>? = null
+        var removedIdx: Int? = null
+
+        val scene = ImageComposeScene(
+            width = 500,
+            height = 700,
+            density = Density(1f),
+            coroutineContext = Dispatchers.Unconfined
+        ) {
+            AaxionDeskTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    TranslucentQueuePanel(
+                        queue = tracks,
+                        currentIndex = 0,
+                        isPlaying = true,
+                        isShuffled = false,
+                        primaryAccent = androidx.compose.ui.graphics.Color(0xFF10B981),
+                        isSearchOpen = false,
+                        searchQuery = "",
+                        onSearchQueryChange = {},
+                        onSearchFocusChanged = {},
+                        onCloseSearch = {},
+                        onSelectTrack = { selectedIdx = it },
+                        onPlayNext = { playNextIdx = it },
+                        onMoveTrack = { from, to -> movedPair = from to to },
+                        onRemoveTrack = { removedIdx = it }
+                    )
+                }
+            }
+        }
+
+        try {
+            scene.render()
+
+            fun clickAt(x: Float, y: Float, button: PointerButton) {
+                val p = Offset(x, y)
+                scene.sendPointerEvent(PointerEventType.Move, p)
+                scene.render()
+                scene.sendPointerEvent(PointerEventType.Press, p, button = button)
+                scene.render()
+                scene.sendPointerEvent(PointerEventType.Release, p, button = button)
+                scene.render()
+            }
+
+            // Right-click 3rd track row (idx = 2, y ~ 178)
+            clickAt(140f, 178f, PointerButton.Secondary)
+            assertEquals("Right-click must not trigger normal track selection", null, selectedIdx)
+
+            // Click "Play Next in Queue" (2nd menu item below header)
+            clickAt(100f, 343f, PointerButton.Primary)
+            assertEquals(2, playNextIdx)
+
+            // Re-open menu on 3rd track row -> click "Move Up"
+            clickAt(140f, 178f, PointerButton.Secondary)
+            clickAt(100f, 391f, PointerButton.Primary)
+            assertEquals(2 to 1, movedPair)
+
+            // Re-open menu on 3rd track row -> click "Remove from Queue"
+            clickAt(140f, 178f, PointerButton.Secondary)
+            clickAt(100f, 488f, PointerButton.Primary)
+            assertEquals(2, removedIdx)
         } finally {
             scene.close()
         }
