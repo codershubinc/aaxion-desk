@@ -12,15 +12,27 @@ kotlin {
     jvmToolchain(21)
 }
 
+val targetOs = providers.gradleProperty("targetOs").orNull?.lowercase()
+
 dependencies {
+    val composeDesktopDep = when (targetOs) {
+        "windows", "win", "windows-x64" -> compose.desktop.windows_x64
+        "linux", "linux-x64" -> compose.desktop.linux_x64
+        "macos", "macos-arm64" -> compose.desktop.macos_arm64
+        "macos-x64" -> compose.desktop.macos_x64
+        else -> compose.desktop.currentOs
+    }
     implementation(project(":core"))
-    implementation(compose.desktop.currentOs)
+    implementation(composeDesktopDep)
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.vlcj)
 
     testImplementation(libs.junit)
+    if (targetOs != null) {
+        testRuntimeOnly(compose.desktop.currentOs)
+    }
 }
 
 compose.desktop {
