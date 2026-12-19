@@ -50,8 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
 import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitlesState
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionTooltip
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.AaxionTooltip
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall

@@ -31,8 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.upload.UploadManager
 import com.codershubinc.aaxion_desk.core.upload.UploadStatus
-import com.codershubinc.aaxion_desk.ui.designsystem.ActionSectionCard
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.ActionSectionCard
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald

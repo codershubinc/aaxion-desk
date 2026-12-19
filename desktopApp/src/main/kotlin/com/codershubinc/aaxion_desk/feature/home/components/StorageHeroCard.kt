@@ -28,8 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_desk.feature.storage.StorageVolumeTile
-import com.codershubinc.aaxion_desk.ui.designsystem.ActionSectionCard
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.ActionSectionCard
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_desk.ui.theme.ModernSans
 import com.codershubinc.aaxion_desk.ui.theme.StreamerOrange

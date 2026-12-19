@@ -22,7 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.EpisodeItem
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_desk.ui.theme.ModernSans
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary

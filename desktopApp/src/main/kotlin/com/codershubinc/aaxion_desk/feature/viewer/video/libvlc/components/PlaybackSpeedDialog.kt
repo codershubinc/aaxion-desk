@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.PlaybackSpeed
-import com.codershubinc.aaxion_desk.ui.designsystem.GlassPillIconButton
+import com.codershubinc.aaxion_desk.ui.components.GlassPillIconButton
 import com.codershubinc.aaxion_desk.ui.theme.*
 
 /**

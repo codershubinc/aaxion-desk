@@ -51,11 +51,11 @@ import com.codershubinc.aaxion_desk.core.media.MediaTitleParser
 import com.codershubinc.aaxion_desk.core.media.RecentMediaItem
 import com.codershubinc.aaxion_desk.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionCard
-import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandIconAsset
+import com.codershubinc.aaxion_desk.ui.components.AaxionCard
+import com.codershubinc.aaxion_desk.ui.components.RemoteImage
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCard
 import com.codershubinc.aaxion_desk.ui.theme.GlassHairline
 import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono

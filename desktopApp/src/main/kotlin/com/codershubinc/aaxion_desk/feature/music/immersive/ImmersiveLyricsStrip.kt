@@ -34,7 +34,7 @@ import com.codershubinc.aaxion_desk.core.media.music.LyricsWindow
 import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitleParser
 import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitlesState
 import com.codershubinc.aaxion_desk.core.media.music.SubtitleCue
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_desk.ui.theme.ModernSans
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
@@ -193,9 +193,10 @@ private fun SyncedThreeLineLyricsLeaf(
                 )
             }
 
-            if (w.currentCue != null) {
+            val current = w.currentCue
+            if (current != null) {
                 Text(
-                    text = w.currentCue.text.replace('\n', ' '),
+                    text = current.text.replace('\n', ' '),
                     fontFamily = ModernSans,
                     fontSize = if (isCompact) 16.sp else 18.sp,
                     fontWeight = FontWeight.SemiBold,

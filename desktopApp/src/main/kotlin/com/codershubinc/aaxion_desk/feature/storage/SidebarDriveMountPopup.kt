@@ -49,7 +49,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.AaxionWarning

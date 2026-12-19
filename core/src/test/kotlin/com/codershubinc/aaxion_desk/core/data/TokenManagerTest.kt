@@ -1,6 +1,5 @@
 package com.codershubinc.aaxion_desk.core.data
 
-import com.codershubinc.aaxion_desk.core.AppConstants
 import com.codershubinc.aaxion_desk.core.model.DeviceInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,7 +61,7 @@ class TokenManagerTest {
             nowMs = t0
         )
 
-        assertFalse(manager.needsProactiveRefresh(t0 + AppConstants.TOKEN_REFRESH_INTERVAL_MS - 1_000L))
-        assertTrue(manager.needsProactiveRefresh(t0 + AppConstants.TOKEN_REFRESH_INTERVAL_MS))
+        assertFalse(manager.needsProactiveRefresh(t0 + TokenManager.TOKEN_REFRESH_INTERVAL_MS - 1_000L))
+        assertTrue(manager.needsProactiveRefresh(t0 + TokenManager.TOKEN_REFRESH_INTERVAL_MS))
     }
 }

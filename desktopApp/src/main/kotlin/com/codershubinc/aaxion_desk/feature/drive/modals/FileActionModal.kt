@@ -48,8 +48,8 @@ import com.codershubinc.aaxion_desk.feature.drive.fileactions.DirectoryActionSec
 import com.codershubinc.aaxion_desk.feature.drive.fileactions.DocumentActionSection
 import com.codershubinc.aaxion_desk.feature.drive.fileactions.FileModalHeader
 import com.codershubinc.aaxion_desk.feature.drive.fileactions.VideoActionSection
-import com.codershubinc.aaxion_desk.ui.designsystem.GlassButton
-import com.codershubinc.aaxion_desk.ui.designsystem.components.resolveFileStyle
+import com.codershubinc.aaxion_desk.ui.components.GlassButton
+import com.codershubinc.aaxion_desk.ui.components.resolveFileStyle
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusModal
 import com.codershubinc.aaxion_desk.ui.theme.GlassBrushes
 import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled

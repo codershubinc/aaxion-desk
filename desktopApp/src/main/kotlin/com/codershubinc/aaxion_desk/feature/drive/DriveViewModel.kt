@@ -10,7 +10,7 @@ import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_desk.core.network.Fetcher
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
 import com.codershubinc.aaxion_desk.core.upload.UploadManager
-import com.codershubinc.aaxion_desk.core.util.DrivePathHelper
+import com.codershubinc.aaxion_desk.core.file.DrivePathHelper
 import com.codershubinc.aaxion_desk.feature.drive.state.DriveUiState
 import com.codershubinc.aaxion_desk.feature.drive.state.FileCategory
 import com.codershubinc.aaxion_desk.feature.drive.state.SortField

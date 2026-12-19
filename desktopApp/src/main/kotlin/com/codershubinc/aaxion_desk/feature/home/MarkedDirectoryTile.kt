@@ -41,9 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.codershubinc.aaxion_desk.core.media.DirectoryMediaType
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionCard
-import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.AaxionCard
+import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.AccentAmber
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald

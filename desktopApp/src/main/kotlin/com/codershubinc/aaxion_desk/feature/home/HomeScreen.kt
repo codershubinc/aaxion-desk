@@ -18,8 +18,8 @@ import com.codershubinc.aaxion_desk.core.data.PosterCacheManager
 import com.codershubinc.aaxion_desk.core.data.VideoMetadataCacheDb
 import com.codershubinc.aaxion_desk.core.media.MediaDirectoryManager
 import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
-import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerController
-import com.codershubinc.aaxion_desk.core.media.video.VideoPlayerController
+import com.codershubinc.aaxion_desk.platform.media.music.MusicPlayerController
+import com.codershubinc.aaxion_desk.platform.media.video.VideoPlayerController
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_desk.core.network.NetworkRouting
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
@@ -28,6 +28,7 @@ import com.codershubinc.aaxion_desk.feature.home.components.HomeHeaderBar
 import com.codershubinc.aaxion_desk.feature.home.components.MarkedDirectoriesSection
 import com.codershubinc.aaxion_desk.feature.home.components.MediaHubBannerCard
 import com.codershubinc.aaxion_desk.feature.home.components.StorageHeroCard
+import com.codershubinc.aaxion_desk.feature.music.ContinueMusicCard
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import java.net.URI
 import java.util.Calendar
@@ -55,7 +56,8 @@ fun HomeScreen(
     onNavigateToMusic: () -> Unit,
     onNavigateToStorage: () -> Unit,
     onNavigateToMediaHub: () -> Unit,
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit,
+    onOpenImmersiveMusic: (() -> Unit)? = null
 ) {
     val accentColor = AaxionTheme.accent
     var refreshTrigger by remember { mutableIntStateOf(0) }
@@ -123,6 +125,16 @@ fun HomeScreen(
             onNavigateToDrive = onNavigateToDrive
         )
 
+        ContinueMusicCard(
+            serverUri = serverUri,
+            token = token,
+            recentPlaybackManager = recentPlaybackManager,
+            musicController = musicController,
+            onOpenMusicLibrary = onNavigateToMusic,
+            onOpenImmersiveMusic = onOpenImmersiveMusic,
+            showWhenEmpty = true
+        )
+
         ContinuePlayingSection(
             serverUri = serverUri,
             token = token,
@@ -133,7 +145,6 @@ fun HomeScreen(
             videoCacheDb = videoCacheDb,
             posterCache = posterCache,
             videoController = videoController,
-            musicController = musicController,
             onNavigateToDrive = onNavigateToDrive
         )
     }

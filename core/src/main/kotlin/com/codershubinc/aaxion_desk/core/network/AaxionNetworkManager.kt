@@ -1,6 +1,5 @@
 package com.codershubinc.aaxion_desk.core.network
 
-import com.codershubinc.aaxion_desk.core.AppConstants
 import com.codershubinc.aaxion_desk.core.data.PreferencesStore
 import com.codershubinc.aaxion_desk.core.data.TokenManager
 import com.codershubinc.aaxion_desk.core.model.ServerInfoResponse
@@ -138,7 +137,7 @@ class AaxionNetworkManager(
                 _state.update { it.copy(isPinging = tokenManager.currentSession != null) }
                 pingHelper.observePing(
                     serverUriFlow = serverUriFlow,
-                    intervalMs = AppConstants.DEFAULT_PING_INTERVAL_MS,
+                    intervalMs = ServerPingHelper.DEFAULT_PING_INTERVAL_MS,
                     manualRefreshTrigger = manualPingTrigger
                 ).collect { status ->
                     applyPingResult(status)

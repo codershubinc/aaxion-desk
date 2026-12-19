@@ -1,6 +1,5 @@
 package com.codershubinc.aaxion_desk.core.network
 
-import com.codershubinc.aaxion_desk.core.AppConstants
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
@@ -153,7 +152,7 @@ class ServerPingHelper(
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observePing(
         serverUriFlow: Flow<String?>,
-        intervalMs: Long = AppConstants.DEFAULT_PING_INTERVAL_MS,
+        intervalMs: Long = DEFAULT_PING_INTERVAL_MS,
         manualRefreshTrigger: Flow<Unit> = flowOf(Unit)
     ): Flow<ServerPingStatus?> {
         return combine(
@@ -172,5 +171,9 @@ class ServerPingHelper(
                     }
                 }
             }
+    }
+
+    companion object {
+        const val DEFAULT_PING_INTERVAL_MS = 30_000L
     }
 }

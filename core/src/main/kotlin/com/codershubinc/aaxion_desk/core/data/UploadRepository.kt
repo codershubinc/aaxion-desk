@@ -1,6 +1,5 @@
 package com.codershubinc.aaxion_desk.core.data
 
-import com.codershubinc.aaxion_desk.core.AppConstants
 import com.codershubinc.aaxion_desk.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
 import com.codershubinc.aaxion_desk.core.network.CountingRequestBody
@@ -136,7 +135,7 @@ class UploadRepository {
         onFailure: (httpCode: Int?, errorMessage: String) -> Unit
     ): UploadStepResult = withContext(Dispatchers.IO) {
         val client = HttpClientFactory.uploadClient
-        val chunkSize = AppConstants.CHUNK_SIZE_BYTES
+        val chunkSize = CHUNK_SIZE_BYTES
         val encodedFilename = AaxionUrlBuilder.encodePath(task.name)
 
         try {
@@ -241,5 +240,9 @@ class UploadRepository {
             onFailure(null, err)
             UploadStepResult.Failure(null, err)
         }
+    }
+
+    companion object {
+        const val CHUNK_SIZE_BYTES = 50 * 1024 * 1024L // 50 MB for remote/tunnel uploads
     }
 }

@@ -30,3 +30,31 @@ data class RecentMediaItem(
         rawPath = rawPath
     )
 }
+
+data class SavedAudioQueueTrack(
+    val id: Long? = null,
+    val title: String,
+    val artist: String = "",
+    val album: String = "",
+    val durationMs: Long = 0L,
+    val imagePath: String = "",
+    val artworkUrl: String? = null,
+    val rawPath: String,
+    val size: Long = 0L,
+    val ytUri: String = "",
+    val subsPath: String = "",
+    val isLibraryTrack: Boolean = true
+)
+
+data class SavedAudioQueueSession(
+    val queueLabel: String = "Music Queue",
+    val currentIndex: Int = 0,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isShuffled: Boolean = false,
+    val items: List<SavedAudioQueueTrack> = emptyList(),
+    val updatedAtTs: Long = System.currentTimeMillis()
+) {
+    val activeTrack: SavedAudioQueueTrack?
+        get() = items.getOrNull(currentIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
+}

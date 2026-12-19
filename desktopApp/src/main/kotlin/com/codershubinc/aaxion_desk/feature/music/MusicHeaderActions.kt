@@ -51,10 +51,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionTooltip
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandIconAsset
+import com.codershubinc.aaxion_desk.ui.components.AaxionTooltip
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCard
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill

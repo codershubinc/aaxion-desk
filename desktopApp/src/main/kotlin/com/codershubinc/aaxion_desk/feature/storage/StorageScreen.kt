@@ -26,8 +26,8 @@ import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
-import com.codershubinc.aaxion_desk.ui.designsystem.ActionSectionCard
-import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
+import com.codershubinc.aaxion_desk.ui.components.ActionSectionCard
+import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono

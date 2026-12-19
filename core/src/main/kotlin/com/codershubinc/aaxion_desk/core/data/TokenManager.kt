@@ -1,6 +1,5 @@
 package com.codershubinc.aaxion_desk.core.data
 
-import com.codershubinc.aaxion_desk.core.AppConstants
 import com.codershubinc.aaxion_desk.core.model.DeviceInfo
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
@@ -140,7 +139,7 @@ class TokenManager(
         if (current.masterToken.isBlank()) return false
         if (current.accessToken.isBlank()) return true
         if (current.lastRefreshMs <= 0L) return true
-        return (nowMs - current.lastRefreshMs) >= AppConstants.TOKEN_REFRESH_INTERVAL_MS
+        return (nowMs - current.lastRefreshMs) >= TOKEN_REFRESH_INTERVAL_MS
     }
 
     private fun loadFromDisk(): AuthSession? {
@@ -182,5 +181,9 @@ class TokenManager(
         } catch (_: Exception) {
             // Non-POSIX filesystems (e.g. Windows) do not support POSIX file permissions
         }
+    }
+
+    companion object {
+        const val TOKEN_REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1000L
     }
 }

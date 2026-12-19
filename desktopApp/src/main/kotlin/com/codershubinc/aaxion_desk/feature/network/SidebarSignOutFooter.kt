@@ -54,10 +54,10 @@ import com.codershubinc.aaxion_desk.core.data.AuthSession
 import com.codershubinc.aaxion_desk.core.network.AaxionRetrofitFactory
 import com.codershubinc.aaxion_desk.core.network.NetworkGlobalState
 import com.codershubinc.aaxion_desk.core.network.NetworkRouting
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionToast
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionTooltip
-import com.codershubinc.aaxion_desk.ui.designsystem.DesktopPlatformActions
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.AaxionToast
+import com.codershubinc.aaxion_desk.ui.components.AaxionTooltip
+import com.codershubinc.aaxion_desk.platform.DesktopPlatformActions
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.AccentAmber

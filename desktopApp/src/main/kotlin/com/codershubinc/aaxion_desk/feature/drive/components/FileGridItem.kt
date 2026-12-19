@@ -56,10 +56,10 @@ import com.codershubinc.aaxion_desk.core.media.MediaTitleParser
 import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.network.buildImageViewUrl
 import com.codershubinc.aaxion_desk.core.network.buildThumbUrl
-import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
-import com.codershubinc.aaxion_desk.ui.designsystem.components.FileVisualIcon
-import com.codershubinc.aaxion_desk.ui.designsystem.components.resolveFileStyle
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.RemoteImage
+import com.codershubinc.aaxion_desk.ui.components.FileVisualIcon
+import com.codershubinc.aaxion_desk.ui.components.resolveFileStyle
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AaxionBorder
 import com.codershubinc.aaxion_desk.ui.theme.AaxionBorderLight
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme

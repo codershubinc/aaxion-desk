@@ -43,10 +43,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
-import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.util.TimeFormatHelper
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
-import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
+import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TimeFormatHelper
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandIconAsset
+import com.codershubinc.aaxion_desk.ui.components.RemoteImage
 import com.codershubinc.aaxion_desk.ui.theme.AaxionBg
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusModal

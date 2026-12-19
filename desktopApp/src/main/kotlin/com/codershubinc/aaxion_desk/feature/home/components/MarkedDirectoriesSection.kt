@@ -36,8 +36,8 @@ import com.codershubinc.aaxion_desk.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_desk.core.media.MediaDirectoryManager
 import com.codershubinc.aaxion_desk.core.network.Fetcher
 import com.codershubinc.aaxion_desk.feature.home.MarkedDirectoryTile
-import com.codershubinc.aaxion_desk.ui.designsystem.ActionSectionCard
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.ActionSectionCard
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_desk.ui.theme.GlassHairline
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary

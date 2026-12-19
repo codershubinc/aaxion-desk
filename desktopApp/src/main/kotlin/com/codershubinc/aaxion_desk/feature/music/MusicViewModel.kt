@@ -1,8 +1,8 @@
 package com.codershubinc.aaxion_desk.feature.music
 
 import com.codershubinc.aaxion_desk.core.data.TokenManager
+import com.codershubinc.aaxion_desk.core.media.music.MusicLibraryRepository
 import com.codershubinc.aaxion_desk.core.model.MusicTrack
-import com.codershubinc.aaxion_desk.core.network.Fetcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,20 +33,38 @@ data class MusicUiState(
 
 class MusicViewModel(
     private val scope: CoroutineScope,
-    private val tokenManager: TokenManager
+    private val tokenManager: TokenManager,
+    private val libraryRepository: MusicLibraryRepository = MusicLibraryRepository.instance
 ) {
     private val _uiState = MutableStateFlow(MusicUiState())
     val uiState: StateFlow<MusicUiState> = _uiState.asStateFlow()
-    private var loadedForUri: String? = null
+
+    init {
+        scope.launch {
+            libraryRepository.snapshot.collect { snap ->
+                _uiState.update { current ->
+                    current.copy(
+                        tracks = snap.tracks,
+                        isLoading = snap.isLoading,
+                        isAddingTrack = snap.isAddingTrack,
+                        statusMessage = snap.statusMessage,
+                        errorMessage = snap.errorMessage
+                    )
+                }
+            }
+        }
+    }
 
     fun ensureLoaded(serverUri: String) {
-        if (serverUri.isBlank() || loadedForUri == serverUri) return
-        loadedForUri = serverUri
-        fetchTracks()
+        if (serverUri.isBlank()) return
+        scope.launch {
+            val token = tokenManager.getAccessToken().orEmpty()
+            libraryRepository.ensureTracksLoaded(serverUri = serverUri, token = token, forceRefresh = false)
+        }
     }
 
     fun reset() {
-        loadedForUri = null
+        libraryRepository.clear()
         _uiState.value = MusicUiState()
     }
 
@@ -55,33 +73,15 @@ class MusicViewModel(
     }
 
     fun updateTrackSubsPath(trackId: Long, subsPath: String) {
-        if (subsPath.isBlank()) return
-        _uiState.update { current ->
-            val updatedTracks = current.tracks.map { track ->
-                if (track.id == trackId) track.copy(subsPath = subsPath) else track
-            }
-            current.copy(tracks = updatedTracks)
-        }
+        libraryRepository.updateTrackSubsPath(trackId = trackId, subsPath = subsPath)
     }
 
     fun fetchTracks() {
         val serverUri = tokenManager.getServerUri().orEmpty()
         if (serverUri.isBlank()) return
         scope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            try {
-                val token = tokenManager.getAccessToken().orEmpty()
-                val res = Fetcher.getInstance().getService(serverUri).getMusicTracks("Bearer $token")
-                if (res.isSuccessful) {
-                    _uiState.update { it.copy(tracks = res.body().orEmpty(), isLoading = false) }
-                } else {
-                    _uiState.update {
-                        it.copy(isLoading = false, errorMessage = "Failed to load music (HTTP ${res.code()})")
-                    }
-                }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to load music") }
-            }
+            val token = tokenManager.getAccessToken().orEmpty()
+            libraryRepository.ensureTracksLoaded(serverUri = serverUri, token = token, forceRefresh = true)
         }
     }
 
@@ -90,27 +90,8 @@ class MusicViewModel(
         val serverUri = tokenManager.getServerUri().orEmpty()
         if (cleanUri.isBlank() || serverUri.isBlank() || _uiState.value.isAddingTrack) return
         scope.launch {
-            _uiState.update { it.copy(isAddingTrack = true, statusMessage = null, errorMessage = null) }
-            try {
-                val token = tokenManager.getAccessToken().orEmpty()
-                val res = Fetcher.getInstance().getService(serverUri).addMusicTrack(cleanUri, "Bearer $token")
-                if (res.isSuccessful) {
-                    val body = res.body()
-                    _uiState.update {
-                        it.copy(
-                            isAddingTrack = false,
-                            statusMessage = body?.message ?: "Track added"
-                        )
-                    }
-                    fetchTracks()
-                } else {
-                    _uiState.update {
-                        it.copy(isAddingTrack = false, errorMessage = "Add track failed (HTTP ${res.code()})")
-                    }
-                }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isAddingTrack = false, errorMessage = e.localizedMessage ?: "Add track failed") }
-            }
+            val token = tokenManager.getAccessToken().orEmpty()
+            libraryRepository.addTrack(uri = cleanUri, serverUri = serverUri, token = token)
         }
     }
 }

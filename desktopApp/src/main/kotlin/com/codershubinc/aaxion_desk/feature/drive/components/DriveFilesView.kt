@@ -77,14 +77,14 @@ import com.codershubinc.aaxion_desk.core.external.watchlibrary.WatchLibraryManag
 import com.codershubinc.aaxion_desk.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_desk.core.media.MediaTitleParser
 import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
-import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerController
-import com.codershubinc.aaxion_desk.core.media.video.VideoPlayerController
+import com.codershubinc.aaxion_desk.platform.media.music.MusicPlayerController
+import com.codershubinc.aaxion_desk.platform.media.video.VideoPlayerController
 import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.network.NetworkGlobalState
 import com.codershubinc.aaxion_desk.core.network.buildDownloadUrl
 import com.codershubinc.aaxion_desk.core.network.buildStreamUrl
-import com.codershubinc.aaxion_desk.core.util.download.DesktopDownloadManager
-import com.codershubinc.aaxion_desk.core.util.download.DownloadResult
+import com.codershubinc.aaxion_desk.core.download.DesktopDownloadManager
+import com.codershubinc.aaxion_desk.core.download.DownloadResult
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
 import com.codershubinc.aaxion_desk.feature.drive.DriveViewModel
 import com.codershubinc.aaxion_desk.feature.drive.modals.CreateFolderModal
@@ -92,9 +92,9 @@ import com.codershubinc.aaxion_desk.feature.drive.modals.FileActionModal
 import com.codershubinc.aaxion_desk.feature.drive.modals.FileShareModal
 import com.codershubinc.aaxion_desk.feature.viewer.CodeAndTextViewerModal
 import com.codershubinc.aaxion_desk.feature.viewer.ImageViewerModal
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionToast
-import com.codershubinc.aaxion_desk.ui.designsystem.DesktopPlatformActions
-import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
+import com.codershubinc.aaxion_desk.ui.components.AaxionToast
+import com.codershubinc.aaxion_desk.platform.DesktopPlatformActions
+import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
@@ -223,18 +223,21 @@ fun DriveFilesView(
                     subtitle = StringFormatters.formatFileSize(item.size),
                     streamUrl = item.buildStreamUrl(serverUri, token),
                     rawPath = item.rawPath,
-                    fileSize = item.size
+                    fileSize = item.size,
+                    isLibraryTrack = false
                 )
             }
             val startIndex = audioSiblings.indexOfFirst { it.rawPath == file.rawPath }.coerceAtLeast(0)
-            musicController.playQueue(items = queue, startIndex = startIndex, shuffle = false)
+            musicController.playQueue(items = queue, startIndex = startIndex, shuffle = false, queueLabel = "Drive Audio")
         } else {
             musicController.playTrack(
                 title = file.nameWithoutExtension.ifBlank { file.name },
                 streamUrl = file.buildStreamUrl(serverUri, token),
                 rawPath = file.rawPath,
                 subtitle = StringFormatters.formatFileSize(file.size),
-                fileSize = file.size
+                fileSize = file.size,
+                isLibraryTrack = false,
+                queueLabel = "Drive Audio"
             )
         }
     }

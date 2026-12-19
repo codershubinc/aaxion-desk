@@ -68,7 +68,7 @@ import com.codershubinc.aaxion_desk.core.data.VideoPlaybackMeta
 import com.codershubinc.aaxion_desk.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.AccentAmber
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald

@@ -47,11 +47,11 @@ import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
-import com.codershubinc.aaxion_desk.ui.designsystem.GlassPillIconButton
-import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
-import com.codershubinc.aaxion_desk.ui.designsystem.components.FileVisualIcon
-import com.codershubinc.aaxion_desk.ui.designsystem.components.resolveFileStyle
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.GlassPillIconButton
+import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
+import com.codershubinc.aaxion_desk.ui.components.FileVisualIcon
+import com.codershubinc.aaxion_desk.ui.components.resolveFileStyle
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AaxionBorder
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.AccentAmber

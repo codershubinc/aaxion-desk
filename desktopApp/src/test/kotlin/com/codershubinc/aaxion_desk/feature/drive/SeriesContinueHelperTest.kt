@@ -1,7 +1,7 @@
 package com.codershubinc.aaxion_desk.feature.drive
 
 import com.codershubinc.aaxion_desk.core.media.RecentMediaItem
-import com.codershubinc.aaxion_desk.feature.drive.util.SeriesContinueHelper
+import com.codershubinc.aaxion_desk.feature.drive.SeriesContinueHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

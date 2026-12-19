@@ -1,11 +1,16 @@
 package com.codershubinc.aaxion_desk.feature.music
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,15 +80,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
+import com.codershubinc.aaxion_desk.platform.media.music.MusicPlayerController
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
 import com.codershubinc.aaxion_desk.core.model.MusicTrack
 import com.codershubinc.aaxion_desk.core.network.buildArtworkUrl
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandArtwork
-import com.codershubinc.aaxion_desk.ui.designsystem.AaxionBrandIconAsset
-import com.codershubinc.aaxion_desk.ui.designsystem.GlassTonalButton
-import com.codershubinc.aaxion_desk.ui.designsystem.RemoteImage
-import com.codershubinc.aaxion_desk.ui.designsystem.pointerHand
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandArtwork
+import com.codershubinc.aaxion_desk.ui.components.AaxionBrandIconAsset
+import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
+import com.codershubinc.aaxion_desk.ui.components.RemoteImage
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
@@ -131,6 +138,8 @@ fun MusicScreen(
     activeRawPath: String = "",
     isPlaying: Boolean = false,
     musicState: MusicPlayerState = MusicPlayerState(),
+    recentPlaybackManager: RecentPlaybackManager? = null,
+    musicController: MusicPlayerController? = null,
     onTypingFocusChanged: (Boolean) -> Unit = {},
     onPlayQueue: (tracks: List<MusicTrack>, startIndex: Int, shuffle: Boolean) -> Unit,
     onSelectQueueIndex: (Int) -> Unit = {},
@@ -213,6 +222,26 @@ fun MusicScreen(
         }
         if (state.statusMessage != null) {
             Text(text = state.statusMessage!!, color = AccentEmerald, fontSize = 12.sp)
+        }
+
+        if (recentPlaybackManager != null && musicController != null) {
+            val savedAudioQueue by recentPlaybackManager.savedAudioQueue.collectAsState()
+            AnimatedVisibility(
+                visible = !musicState.isActive && savedAudioQueue?.activeTrack != null,
+                enter = expandVertically(animationSpec = tween(260)) + fadeIn(animationSpec = tween(220)),
+                exit = shrinkVertically(animationSpec = tween(220)) + fadeOut(animationSpec = tween(180))
+            ) {
+                ContinueMusicCard(
+                    serverUri = serverUri,
+                    token = token,
+                    recentPlaybackManager = recentPlaybackManager,
+                    musicController = musicController,
+                    onOpenMusicLibrary = {},
+                    onOpenImmersiveMusic = onOpenImmersive,
+                    showWhenEmpty = false,
+                    sectionTitle = "CONTINUE YOUR MUSIC"
+                )
+            }
         }
 
         when {

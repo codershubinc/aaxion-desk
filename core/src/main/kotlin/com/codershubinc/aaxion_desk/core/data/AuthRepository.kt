@@ -1,6 +1,5 @@
 package com.codershubinc.aaxion_desk.core.data
 
-import com.codershubinc.aaxion_desk.core.AppConstants
 import com.codershubinc.aaxion_desk.core.model.TokenGenerateResponse
 import com.codershubinc.aaxion_desk.core.network.AaxionRetrofitFactory
 import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
@@ -185,6 +184,6 @@ class AuthRepository(
 
     companion object {
         const val PROACTIVE_CHECK_INTERVAL_MS = 15 * 60 * 1000L
-        const val REFRESH_INTERVAL_MS = AppConstants.TOKEN_REFRESH_INTERVAL_MS
+        const val REFRESH_INTERVAL_MS = TokenManager.TOKEN_REFRESH_INTERVAL_MS
     }
 }
