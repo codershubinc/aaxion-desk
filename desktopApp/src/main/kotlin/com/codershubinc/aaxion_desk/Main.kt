@@ -218,9 +218,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import javax.imageio.IIOImage
 import javax.imageio.ImageIO
+import javax.imageio.ImageWriteParam
+import javax.imageio.stream.MemoryCacheImageOutputStream
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private enum class DesktopNavTab(
@@ -241,6 +246,51 @@ private enum class DesktopNavTab(
 
 private fun loadAppWindowIcon(): Painter? =
     AaxionBrandResourceCache.loadBitmap(AaxionBrandIconAsset.LOGO)?.let(::BitmapPainter)
+
+/**
+ * Center-crops and scales artwork to at most 512x512 RGB JPEG at quality 0.80 (~20-60 KB)
+ * for lazy `/api/v1/music/stats/artwork/{songKey}` uploads.
+ */
+private fun encodeSquareJpeg512(source: BufferedImage): ByteArray? = runCatching {
+    val srcW = source.width.coerceAtLeast(1)
+    val srcH = source.height.coerceAtLeast(1)
+    val cropSide = min(srcW, srcH)
+    val cropX = (srcW - cropSide) / 2
+    val cropY = (srcH - cropSide) / 2
+    val targetSide = min(cropSide, 512)
+
+    val out = BufferedImage(targetSide, targetSide, BufferedImage.TYPE_INT_RGB)
+    val g = out.createGraphics()
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+    g.drawImage(
+        source,
+        0, 0, targetSide, targetSide,
+        cropX, cropY, cropX + cropSide, cropY + cropSide,
+        null
+    )
+    g.dispose()
+
+    val writer = ImageIO.getImageWritersByFormatName("jpg").asSequence().firstOrNull()
+        ?: return@runCatching null
+    try {
+        val param = writer.defaultWriteParam.apply {
+            if (canWriteCompressed()) {
+                compressionMode = ImageWriteParam.MODE_EXPLICIT
+                compressionQuality = 0.80f
+            }
+        }
+        ByteArrayOutputStream().use { baos ->
+            MemoryCacheImageOutputStream(baos).use { mcios ->
+                writer.output = mcios
+                writer.write(null, IIOImage(out, null, null), param)
+                mcios.flush()
+            }
+            baos.toByteArray()
+        }
+    } finally {
+        writer.dispose()
+    }
+}.getOrNull()
 
 fun main() {
     val singleInstanceGuard = when (val result = SingleInstanceGuard.acquireOrFocusExisting()) {
@@ -371,6 +421,7 @@ fun main() {
             mediaSessionManager = mediaSessionManager,
             preferencesStore = preferencesStore,
             statsSyncManager = statsSyncManager,
+            liveStatsWsClient = liveStatsWsClient,
             scope = appScope
         )
     }
@@ -402,22 +453,18 @@ fun main() {
                 SongKeyHelper.buildSongKey(item.title, item.artist) == songKey
             } ?: currentMusic.activeTrack
             val artUrl = matchedTrack?.artworkUrl?.takeIf { it.isNotBlank() } ?: currentMusic.artworkUrl
-            val bmp = loadRemoteImageBitmap(artUrl, posterCache = posterCache, svgMaxSizePx = 320)
+            val bmp = loadRemoteImageBitmap(artUrl, posterCache = posterCache, svgMaxSizePx = 512)
             if (bmp != null) {
-                runCatching {
-                    val awtImg = bmp.toAwtImage()
-                    val rgb = BufferedImage(awtImg.width, awtImg.height, BufferedImage.TYPE_INT_RGB)
-                    val g = rgb.createGraphics()
-                    g.drawImage(awtImg, 0, 0, null)
-                    g.dispose()
-                    ByteArrayOutputStream().use { baos ->
-                        ImageIO.write(rgb, "jpg", baos)
-                        baos.toByteArray()
-                    }
-                }.getOrNull()
+                encodeSquareJpeg512(bmp.toAwtImage())
             } else {
                 null
             }
+        }
+        liveStatsWsClient.isLocalPathPlayingProvider = { path ->
+            videoController.isPlayerOpen.value && videoController.uiState.value.rawPath == path
+        }
+        statsSyncManager.isLocalMusicPlayingProvider = {
+            musicController.uiState.value.let { it.isActive && it.isPlaying }
         }
         liveStatsWsClient.onRemoteCommand = { cmd ->
             if (videoController.isPlayerOpen.value) {
@@ -1025,6 +1072,7 @@ fun main() {
                         musicStatsDb = musicStatsDb,
                         statsSyncManager = statsSyncManager,
                         statsBackupManager = statsBackupManager,
+                        liveStatsWsClient = liveStatsWsClient,
                         onSyncStatsNow = {
                             appScope.launch(Dispatchers.IO) {
                                 val ok = statsSyncManager.onLoggedIn()
@@ -1117,6 +1165,85 @@ fun main() {
                     )
                 }
 
+                val remoteQueuePrompt by statsSyncManager.remoteQueuePrompt.collectAsState()
+                val activePrompt = remoteQueuePrompt
+                if (activePrompt != null && activeSession != null) {
+                    val sourceDevice = activePrompt.lastDeviceName.ifBlank { "another device" }
+                    val promptShape = RoundedCornerShape(CornerRadiusPill)
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 22.dp, bottom = 22.dp)
+                            .clip(promptShape)
+                            .background(SurfaceModalOled)
+                            .border(1.dp, AaxionTheme.accent.copy(alpha = 0.45f), promptShape)
+                            .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LibraryMusic,
+                            contentDescription = null,
+                            tint = AaxionTheme.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Resume queue from $sourceDevice",
+                            color = TextPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(promptShape)
+                                .background(AaxionTheme.accent.copy(alpha = 0.16f))
+                                .border(1.dp, AaxionTheme.accent.copy(alpha = 0.50f), promptShape)
+                                .clickable {
+                                    statsSyncManager.dismissRemoteQueuePrompt()
+                                    appScope.launch {
+                                        val pulled = statsSyncManager.pullSyncedQueueIfNeeded(
+                                            force = true,
+                                            saveToLocalWhenIdle = false
+                                        )
+                                        if (pulled != null && pulled.items.isNotEmpty()) {
+                                            musicController.resumeSavedQueue(
+                                                session = pulled,
+                                                serverUri = activeSession.serverUri,
+                                                token = activeSession.accessToken
+                                            )
+                                        } else {
+                                            AaxionToast.show("No remote queue available")
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "Resume",
+                                color = AaxionTheme.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .clickable { statsSyncManager.dismissRemoteQueuePrompt() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Dismiss",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+
                 val toast by AaxionToast.current.collectAsState()
                 toast?.let { msg ->
                     val toastAccent = when (msg.kind) {
@@ -1185,6 +1312,7 @@ private fun AaxionDesktopShell(
     musicStatsDb: MusicStatsDb,
     statsSyncManager: StatsSyncManager,
     statsBackupManager: StatsBackupManager,
+    liveStatsWsClient: LiveStatsWsClient,
     onSyncStatsNow: () -> Unit,
     onRefreshPing: () -> Unit,
     onLogout: () -> Unit
@@ -1511,6 +1639,10 @@ private fun AaxionDesktopShell(
                             musicState = musicState,
                             recentPlaybackManager = recentPlaybackManager,
                             musicController = musicController,
+                            musicStatsDb = musicStatsDb,
+                            statsSyncManager = statsSyncManager,
+                            liveStatsWsClient = liveStatsWsClient,
+                            onSyncStatsNow = onSyncStatsNow,
                             onTypingFocusChanged = onMusicTypingFocusChanged,
                             onPlayQueue = { tracks, startIndex, shuffle ->
                                 val queue = tracks.map { track ->

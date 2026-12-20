@@ -1,29 +1,48 @@
 package com.codershubinc.aaxion_desk.core.network
 
 import com.codershubinc.aaxion_desk.core.data.AckedSessionSnapshot
-import com.codershubinc.aaxion_desk.core.data.LocalPlaySessionRecord
 import com.codershubinc.aaxion_desk.core.data.MusicStatsDb
 import com.codershubinc.aaxion_desk.core.data.PreferencesStore
 import com.codershubinc.aaxion_desk.core.data.TokenManager
 import com.codershubinc.aaxion_desk.core.data.VideoMetadataCacheDb
-import com.codershubinc.aaxion_desk.core.data.VideoPlaybackMeta
 import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
-import com.codershubinc.aaxion_desk.core.media.music.SongKeyHelper
+import com.codershubinc.aaxion_desk.core.media.SavedAudioQueueSession
+import com.codershubinc.aaxion_desk.core.model.AudioQueueMetaDto
+import com.codershubinc.aaxion_desk.core.model.AudioQueueSaveRequest
+import com.codershubinc.aaxion_desk.core.model.ImportReport
+import com.codershubinc.aaxion_desk.core.model.MusicPlayEventView
 import com.codershubinc.aaxion_desk.core.model.MusicPlaySyncEvent
 import com.codershubinc.aaxion_desk.core.model.MusicStatsSyncRequest
 import com.codershubinc.aaxion_desk.core.model.PlaybackSyncItem
 import com.codershubinc.aaxion_desk.core.model.PlaybackSyncPrefs
 import com.codershubinc.aaxion_desk.core.model.PlaybackSyncRequest
+import com.codershubinc.aaxion_desk.core.model.RemoteDailySummaryDto
+import com.codershubinc.aaxion_desk.core.model.ServerMusicStatsSummary
+import com.codershubinc.aaxion_desk.core.model.ServerSongStat
 import com.codershubinc.aaxion_desk.core.model.toLocalPlaySessionRecord
+import com.codershubinc.aaxion_desk.core.model.toSavedAudioQueueSession
+import com.codershubinc.aaxion_desk.core.model.toSyncedQueueDto
 import com.codershubinc.aaxion_desk.core.model.toVideoPlaybackMeta
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import okio.source
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.concurrent.ConcurrentHashMap
 
 enum class ServerSyncSupport {
@@ -42,9 +61,10 @@ data class StatsSyncStatus(
 )
 
 /**
- * Coordinates idempotent REST delta sync (`POST /api/v1/music/stats/sync`, `POST /api/v1/playback/sync`),
- * restore pulls (`GET /api/v1/playback/state`, `GET /api/v1/music/stats/pull`), tombstones,
- * and on-demand artwork JPEG uploads while gracefully backing off against pre-upgrade `404`/`501` servers.
+ * Coordinates chunked idempotent REST delta sync (`POST /api/v1/music/stats/sync` <= 75 events,
+ * `POST /api/v1/playback/sync` <= 50 items), incremental watermark pulls, tombstones,
+ * persisted on-demand artwork JPEG uploads, streaming backups, and Synker `.json`/`.json.gz` imports
+ * while gracefully backing off against pre-upgrade `404`/`501` servers.
  */
 class StatsSyncManager(
     private val statsDb: MusicStatsDb,
@@ -53,12 +73,25 @@ class StatsSyncManager(
     private val tokenManager: TokenManager,
     private val recentPlaybackManager: RecentPlaybackManager? = null,
     private val apiServiceProvider: (String) -> ApiService = { uri -> AaxionRetrofitFactory.getApiService(uri) },
-    private val nowMsProvider: () -> Long = { System.currentTimeMillis() }
+    private val uploadApiServiceProvider: (String) -> ApiService = { uri ->
+        AaxionRetrofitFactory.getApiService(uri, client = HttpClientFactory.uploadClient)
+    },
+    private val nowMsProvider: () -> Long = { System.currentTimeMillis() },
+    private val localDateProvider: () -> LocalDate = { LocalDate.now(ZoneId.systemDefault()) }
 ) {
     private val syncMutex = Mutex()
-    private val attemptedArtworkUploads = ConcurrentHashMap.newKeySet<String>()
+    private val uploadedArtworkKeys = ConcurrentHashMap.newKeySet<String>().apply {
+        addAll(statsDb.getUploadedArtworkKeys())
+    }
+    private val inFlightArtworkKeys = ConcurrentHashMap.newKeySet<String>()
 
     var artworkBytesProvider: (suspend (songKey: String) -> ByteArray?)? = null
+
+    /**
+     * Returns `true` when local music is actively playing so incoming queue updates from
+     * another device prompt instead of hijacking playback mid-song.
+     */
+    var isLocalMusicPlayingProvider: (() -> Boolean)? = null
 
     private val _status = MutableStateFlow(
         StatsSyncStatus(
@@ -72,12 +105,61 @@ class StatsSyncManager(
     )
     val status: StateFlow<StatsSyncStatus> = _status.asStateFlow()
 
+    private val _serverSummary = MutableStateFlow<ServerMusicStatsSummary?>(null)
+    val serverSummary: StateFlow<ServerMusicStatsSummary?> = _serverSummary.asStateFlow()
+
+    private val _todaySummary = MutableStateFlow<RemoteDailySummaryDto?>(null)
+    val todaySummary: StateFlow<RemoteDailySummaryDto?> = _todaySummary.asStateFlow()
+
+    private val _remoteQueuePrompt = MutableStateFlow<AudioQueueMetaDto?>(null)
+    val remoteQueuePrompt: StateFlow<AudioQueueMetaDto?> = _remoteQueuePrompt.asStateFlow()
+
     @Volatile
     private var backedOffThisSession: Boolean = false
 
+    fun getLocalQueueRevision(): Long =
+        statsDb.getMeta(MusicStatsDb.META_QUEUE_REVISION)?.toLongOrNull() ?: 0L
+
+    fun setLocalQueueRevision(revision: Long) {
+        if (revision >= 0L) {
+            statsDb.setMeta(MusicStatsDb.META_QUEUE_REVISION, revision.toString())
+        }
+    }
+
+    fun dismissRemoteQueuePrompt() {
+        _remoteQueuePrompt.value = null
+    }
+
+    /**
+     * Evaluates an incoming `queueMeta` from `HELLO_SNAPSHOT` or `QUEUE_UPDATED`.
+     * Returns `true` if the client should pull the full queue immediately (not playing locally).
+     */
+    fun handleIncomingQueueMeta(meta: AudioQueueMetaDto): Boolean {
+        val localDeviceId = preferencesStore.getOrCreateStatsDeviceId()
+        if (meta.lastDeviceId == localDeviceId) {
+            if (meta.revision > getLocalQueueRevision()) {
+                setLocalQueueRevision(meta.revision)
+            }
+            return false
+        }
+        val localRev = getLocalQueueRevision()
+        if (meta.revision <= 0L || meta.revision == localRev) return false
+        _remoteQueuePrompt.value = meta
+        return isLocalMusicPlayingProvider?.invoke() != true
+    }
+
+    fun applyServerSummary(summary: ServerMusicStatsSummary) {
+        _serverSummary.value = summary
+        summary.today?.let { _todaySummary.value = it }
+    }
+
+    fun applyTodaySummary(today: RemoteDailySummaryDto) {
+        _todaySummary.value = today
+    }
+
     fun resetServerSupportProbe() {
         backedOffThisSession = false
-        attemptedArtworkUploads.clear()
+        inFlightArtworkKeys.clear()
         if (_status.value.serverSupport == ServerSyncSupport.UNSUPPORTED_PRE_UPGRADE) {
             _status.value = _status.value.copy(
                 serverSupport = ServerSyncSupport.UNKNOWN,
@@ -109,6 +191,12 @@ class StatsSyncManager(
         )
     }
 
+    fun hasPendingLocalDirty(): Boolean =
+        statsDb.getDirtySessions(limit = 1).isNotEmpty() ||
+            videoDb.getDirtyItems(limit = 1).isNotEmpty() ||
+            preferencesStore.current.trackPrefsDirty ||
+            statsDb.getTombstones().isNotEmpty()
+
     suspend fun onLoggedIn(): Boolean {
         resetServerSupportProbe()
         val pulled = pullInitialRestore(force = true)
@@ -125,7 +213,7 @@ class StatsSyncManager(
 
         _status.value = _status.value.copy(isSyncing = true)
         return try {
-            val musicOk = pushMusicStatsLocked(baseUri, token, force)
+            val musicOk = pushMusicStatsLocked(baseUri, token)
             val tombOk = if (force || !backedOffThisSession) flushTombstonesLocked(baseUri, token) else false
             val videoOk = if (force || !backedOffThisSession) pushPlaybackProgressLocked(baseUri, token) else false
             val anyOk = musicOk || tombOk || videoOk
@@ -157,7 +245,7 @@ class StatsSyncManager(
 
         _status.value = _status.value.copy(isSyncing = true)
         return try {
-            val ok = pushMusicStatsLocked(baseUri, token, force)
+            val ok = pushMusicStatsLocked(baseUri, token)
             _status.value = _status.value.copy(
                 isSyncing = false,
                 lastSyncMs = if (ok) nowMsProvider() else _status.value.lastSyncMs
@@ -190,7 +278,10 @@ class StatsSyncManager(
         }
     }
 
-    suspend fun pullInitialRestore(force: Boolean = false): Boolean = syncMutex.withLock {
+    suspend fun pullInitialRestore(
+        force: Boolean = false,
+        fullResync: Boolean = false
+    ): Boolean = syncMutex.withLock {
         if (!force && backedOffThisSession) return false
         val session = tokenManager.currentSession ?: return false
         val baseUri = session.serverUri.trim().trimEnd('/')
@@ -201,17 +292,22 @@ class StatsSyncManager(
         val bearer = "Bearer $token"
         var restoredAny = false
 
-        // 1. Restore Movies / Series / Continue Playing state + Track Preferences
+        // 1. Restore Movies / Series / Continue Playing state + Track Preferences using incremental watermark
         try {
-            val pbResp = api.getPlaybackState(sinceMs = 0L, limit = 50, token = bearer)
+            val pbSinceMs = if (fullResync || videoDb.getAllItems().isEmpty()) {
+                0L
+            } else {
+                statsDb.getMeta(MusicStatsDb.META_LAST_PLAYBACK_PULL_MS)?.toLongOrNull() ?: 0L
+            }
+            val pbResp = api.getPlaybackState(sinceMs = pbSinceMs, limit = PLAYBACK_SYNC_BATCH_SIZE, token = bearer)
             when {
                 pbResp.code() == 404 || pbResp.code() == 501 -> {
                     markUnsupportedPreUpgrade(pbResp.code())
                     return false
                 }
                 pbResp.isSuccessful -> {
-                    markServerSupported(pbResp.body()?.serverTimeMs ?: 0L)
                     val body = pbResp.body()
+                    markServerSupported(body?.serverTimeMs ?: 0L)
                     if (body != null) {
                         val tombstones = statsDb.getTombstones().associate { it.rawPath to it.deletedAtMs }
                         val filteredMetas = body.items.mapNotNull { item ->
@@ -233,6 +329,14 @@ class StatsSyncManager(
                                 updatedAtMs = rp.updatedAtMs
                             )
                         }
+                        val nextPbWatermark = maxOf(
+                            pbSinceMs,
+                            body.items.maxOfOrNull { it.updatedAtMs } ?: 0L,
+                            body.serverTimeMs
+                        )
+                        if (nextPbWatermark > 0L) {
+                            statsDb.setMeta(MusicStatsDb.META_LAST_PLAYBACK_PULL_MS, nextPbWatermark.toString())
+                        }
                         if (mergedCount > 0) {
                             recentPlaybackManager?.refreshFromCache()
                             restoredAny = true
@@ -246,13 +350,22 @@ class StatsSyncManager(
             // Best-effort offline tolerance
         }
 
-        // 2. Pull historical music sessions from server
+        // 2. Pull historical music sessions from server using incremental watermark (limit=200)
         try {
-            var sinceMs = statsDb.getMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS)?.toLongOrNull() ?: 0L
+            var sinceMs = if (fullResync || statsDb.getAllSessions(limit = 1).isEmpty()) {
+                0L
+            } else {
+                statsDb.getMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS)?.toLongOrNull() ?: 0L
+            }
             var pages = 0
-            while (pages < 10) {
+            while (pages < MAX_PULL_PAGES) {
                 pages++
-                val pullResp = api.pullMusicStats(sinceMs = sinceMs, limit = 500, scope = "user", token = bearer)
+                val pullResp = api.pullMusicStats(
+                    sinceMs = sinceMs,
+                    limit = PULL_PAGE_SIZE,
+                    scope = "user",
+                    token = bearer
+                )
                 if (pullResp.code() == 404 || pullResp.code() == 501) {
                     markUnsupportedPreUpgrade(pullResp.code())
                     break
@@ -269,7 +382,8 @@ class StatsSyncManager(
                     _status.value = _status.value.copy(lastPullMs = sinceMs)
                     restoredAny = true
                 }
-                if (!body.hasMore || body.events.isEmpty()) break
+                // Continue paging only while server returns a full page.
+                if (body.events.size < PULL_PAGE_SIZE && !body.hasMore) break
             }
         } catch (ce: CancellationException) {
             throw ce
@@ -280,28 +394,262 @@ class StatsSyncManager(
         return restoredAny
     }
 
-    suspend fun uploadArtworkIfNeeded(songId: String) {
-        if (songId.isBlank() || backedOffThisSession) return
-        if (!attemptedArtworkUploads.add(songId)) return
-        val session = tokenManager.currentSession ?: return
+    suspend fun fetchSummary(deviceId: String? = null): ServerMusicStatsSummary? {
+        if (backedOffThisSession) return null
+        val session = tokenManager.currentSession ?: return null
         val baseUri = session.serverUri.trim().trimEnd('/')
         val token = session.accessToken.trim()
-        if (baseUri.isBlank() || token.isBlank()) return
+        if (baseUri.isBlank() || token.isBlank()) return null
 
-        val bytes = runCatching { artworkBytesProvider?.invoke(songId) }.getOrNull() ?: return
-        if (bytes.isEmpty()) return
+        return runCatching {
+            val resp = apiServiceProvider(baseUri).getMusicStatsSummary(
+                date = localDateProvider().toString(),
+                deviceId = deviceId?.takeIf { it.isNotBlank() },
+                token = "Bearer $token"
+            )
+            when {
+                resp.code() == 404 || resp.code() == 501 -> {
+                    markUnsupportedPreUpgrade(resp.code())
+                    null
+                }
+                resp.isSuccessful -> {
+                    resp.body()?.also { summary ->
+                        markServerSupported()
+                        if (deviceId.isNullOrBlank()) {
+                            applyServerSummary(summary)
+                        }
+                    }
+                }
+                else -> null
+            }
+        }.getOrNull()
+    }
 
-        runCatching {
-            val api = apiServiceProvider(baseUri)
-            val body = bytes.toRequestBody("image/jpeg".toMediaType())
-            val resp = api.uploadMusicStatArtwork(songId = songId, jpegBytes = body, token = "Bearer $token")
+    suspend fun fetchTracksPage(
+        limit: Int = 50,
+        offset: Int = 0,
+        sort: String = "play_count",
+        deviceId: String? = null,
+        query: String? = null
+    ): List<ServerSongStat>? {
+        if (backedOffThisSession) return null
+        val session = tokenManager.currentSession ?: return null
+        val baseUri = session.serverUri.trim().trimEnd('/')
+        val token = session.accessToken.trim()
+        if (baseUri.isBlank() || token.isBlank()) return null
+
+        return runCatching {
+            val resp = apiServiceProvider(baseUri).getMusicStatsTracks(
+                limit = limit.coerceIn(1, 100),
+                offset = offset.coerceAtLeast(0),
+                sort = sort,
+                deviceId = deviceId?.takeIf { it.isNotBlank() },
+                q = query?.takeIf { it.isNotBlank() },
+                token = "Bearer $token"
+            )
             if (resp.code() == 404 || resp.code() == 501) {
                 markUnsupportedPreUpgrade(resp.code())
+                return@runCatching null
             }
+            if (resp.isSuccessful) resp.body().orEmpty() else null
+        }.getOrNull()
+    }
+
+    suspend fun fetchPlaysPage(
+        limit: Int = 50,
+        offset: Int = 0,
+        fromMs: Long? = null,
+        toMs: Long? = null,
+        deviceId: String? = null,
+        songId: String? = null
+    ): List<MusicPlayEventView>? {
+        if (backedOffThisSession) return null
+        val session = tokenManager.currentSession ?: return null
+        val baseUri = session.serverUri.trim().trimEnd('/')
+        val token = session.accessToken.trim()
+        if (baseUri.isBlank() || token.isBlank()) return null
+
+        return runCatching {
+            val resp = apiServiceProvider(baseUri).getMusicStatsPlays(
+                limit = limit.coerceIn(1, 100),
+                offset = offset.coerceAtLeast(0),
+                fromMs = fromMs,
+                toMs = toMs,
+                deviceId = deviceId?.takeIf { it.isNotBlank() },
+                songId = songId?.takeIf { it.isNotBlank() },
+                token = "Bearer $token"
+            )
+            if (resp.code() == 404 || resp.code() == 501) {
+                markUnsupportedPreUpgrade(resp.code())
+                return@runCatching null
+            }
+            if (resp.isSuccessful) resp.body().orEmpty() else null
+        }.getOrNull()
+    }
+
+    suspend fun fetchDailyRange(
+        fromDate: String,
+        toDate: String,
+        deviceId: String? = null
+    ): List<RemoteDailySummaryDto>? {
+        if (backedOffThisSession) return null
+        val session = tokenManager.currentSession ?: return null
+        val baseUri = session.serverUri.trim().trimEnd('/')
+        val token = session.accessToken.trim()
+        if (baseUri.isBlank() || token.isBlank()) return null
+
+        return runCatching {
+            val resp = apiServiceProvider(baseUri).getMusicStatsDaily(
+                from = fromDate,
+                to = toDate,
+                deviceId = deviceId?.takeIf { it.isNotBlank() },
+                token = "Bearer $token"
+            )
+            if (resp.code() == 404 || resp.code() == 501) {
+                markUnsupportedPreUpgrade(resp.code())
+                return@runCatching null
+            }
+            if (resp.isSuccessful) resp.body().orEmpty() else null
+        }.getOrNull()
+    }
+
+    /**
+     * Streams `GET /api/v1/music/stats/backup` directly to [destFile] without buffering the
+     * compressed backup archive in JVM heap.
+     */
+    suspend fun exportServerBackupToFile(destFile: Path): Result<Path> = withContext(Dispatchers.IO) {
+        val session = tokenManager.currentSession
+            ?: return@withContext Result.failure(IllegalStateException("Not logged in"))
+        val baseUri = session.serverUri.trim().trimEnd('/')
+        val token = session.accessToken.trim()
+        if (baseUri.isBlank() || token.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Missing server credentials"))
+        }
+
+        runCatching {
+            val resp = apiServiceProvider(baseUri).downloadMusicStatsBackup("Bearer $token")
+            if (resp.code() == 404 || resp.code() == 501) {
+                markUnsupportedPreUpgrade(resp.code())
+                error("Server backup endpoint returned HTTP ${resp.code()}")
+            }
+            if (!resp.isSuccessful) {
+                error("Server backup failed with HTTP ${resp.code()}")
+            }
+            val body = resp.body() ?: error("Empty backup response")
+            destFile.parent?.let { Files.createDirectories(it) }
+            body.use { responseBody ->
+                responseBody.byteStream().use { input ->
+                    Files.newOutputStream(destFile).use { output ->
+                        input.copyTo(output, bufferSize = 16 * 1024)
+                    }
+                }
+            }
+            destFile
         }
     }
 
-    private suspend fun pushMusicStatsLocked(baseUri: String, token: String, force: Boolean): Boolean {
+    /**
+     * Streams a local Synker `.json` or `.json.gz` file directly from disk via OkHttp multipart
+     * without loading the full archive into JVM memory.
+     */
+    suspend fun uploadSynkerImportFile(
+        file: Path,
+        dryRun: Boolean = true,
+        tzOffsetMin: Int = ZonedDateTime.now(ZoneId.systemDefault()).offset.totalSeconds / 60
+    ): Result<ImportReport> = uploadStatsImportMultipart(
+        file = file,
+        dryRun = dryRun,
+        tzOffsetMin = tzOffsetMin,
+        isSynker = true
+    )
+
+    suspend fun uploadServerRestoreFile(
+        file: Path,
+        dryRun: Boolean = true,
+        tzOffsetMin: Int = ZonedDateTime.now(ZoneId.systemDefault()).offset.totalSeconds / 60
+    ): Result<ImportReport> = uploadStatsImportMultipart(
+        file = file,
+        dryRun = dryRun,
+        tzOffsetMin = tzOffsetMin,
+        isSynker = false
+    )
+
+    private suspend fun uploadStatsImportMultipart(
+        file: Path,
+        dryRun: Boolean,
+        tzOffsetMin: Int,
+        isSynker: Boolean
+    ): Result<ImportReport> = withContext(Dispatchers.IO) {
+        val session = tokenManager.currentSession
+            ?: return@withContext Result.failure(IllegalStateException("Not logged in"))
+        val baseUri = session.serverUri.trim().trimEnd('/')
+        val token = session.accessToken.trim()
+        if (baseUri.isBlank() || token.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Missing server credentials"))
+        }
+        if (!Files.isRegularFile(file)) {
+            return@withContext Result.failure(IllegalArgumentException("File does not exist: $file"))
+        }
+
+        runCatching {
+            val fileName = file.fileName.toString()
+            val mediaType = if (fileName.endsWith(".gz", ignoreCase = true)) {
+                "application/gzip".toMediaType()
+            } else {
+                "application/json".toMediaType()
+            }
+            val streamingBody = StreamingFileRequestBody(file, mediaType)
+            val part = MultipartBody.Part.createFormData("file", fileName, streamingBody)
+            val api = uploadApiServiceProvider(baseUri)
+            val resp = if (isSynker) {
+                api.importSynkerBackup(part, dryRun = dryRun, tzOffsetMin = tzOffsetMin, token = "Bearer $token")
+            } else {
+                api.restoreMusicStatsBackup(part, dryRun = dryRun, tzOffsetMin = tzOffsetMin, token = "Bearer $token")
+            }
+            if (resp.code() == 404 || resp.code() == 501) {
+                markUnsupportedPreUpgrade(resp.code())
+                error("Server import endpoint returned HTTP ${resp.code()}")
+            }
+            if (!resp.isSuccessful) {
+                error("Import failed with HTTP ${resp.code()}")
+            }
+            resp.body() ?: error("Empty import report")
+        }
+    }
+
+    suspend fun uploadArtworkIfNeeded(songId: String) {
+        val cleanKey = songId.trim()
+        if (cleanKey.isBlank() || backedOffThisSession) return
+        if (cleanKey in uploadedArtworkKeys) return
+        if (!inFlightArtworkKeys.add(cleanKey)) return
+
+        try {
+            val session = tokenManager.currentSession ?: return
+            val baseUri = session.serverUri.trim().trimEnd('/')
+            val token = session.accessToken.trim()
+            if (baseUri.isBlank() || token.isBlank()) return
+
+            val bytes = runCatching { artworkBytesProvider?.invoke(cleanKey) }.getOrNull() ?: return
+            if (bytes.isEmpty()) return
+
+            val api = apiServiceProvider(baseUri)
+            val body = bytes.toRequestBody("image/jpeg".toMediaType())
+            val resp = api.uploadMusicStatArtwork(songId = cleanKey, jpegBytes = body, token = "Bearer $token")
+            when {
+                resp.code() == 404 || resp.code() == 501 -> markUnsupportedPreUpgrade(resp.code())
+                resp.isSuccessful -> {
+                    uploadedArtworkKeys.add(cleanKey)
+                    statsDb.markArtworkUploaded(cleanKey)
+                }
+            }
+        } catch (_: Exception) {
+            // Leave un-persisted so a future ARTWORK_NEEDED can retry cleanly
+        } finally {
+            inFlightArtworkKeys.remove(cleanKey)
+        }
+    }
+
+    private suspend fun pushMusicStatsLocked(baseUri: String, token: String): Boolean {
         val api = apiServiceProvider(baseUri)
         val bearer = "Bearer $token"
         val deviceId = preferencesStore.getOrCreateStatsDeviceId()
@@ -343,6 +691,7 @@ class StatsSyncManager(
                         listenedMs = rec.listenedMs,
                         durationMs = rec.durationMs,
                         countedPlay = rec.countedPlay,
+                        playCountWeight = if (rec.countedPlay) 1 else 0,
                         completed = rec.completed,
                         hasArtwork = rec.trackId > 0L
                     )
@@ -359,6 +708,7 @@ class StatsSyncManager(
             }
             val body = resp.body() ?: return pushedAny
             markServerSupported(body.serverTimeMs)
+            body.todaySummary?.let { applyTodaySummary(it) }
 
             val acked = body.ackedIds.mapNotNull { id -> snapshotById[id] }
             if (acked.isNotEmpty()) {
@@ -376,11 +726,13 @@ class StatsSyncManager(
     }
 
     private suspend fun pushPlaybackProgressLocked(baseUri: String, token: String): Boolean {
-        val dirtyItems = videoDb.getDirtyItems(limit = SYNC_BATCH_SIZE)
+        val dirtyItems = videoDb.getDirtyItems(limit = PLAYBACK_SYNC_BATCH_SIZE)
         val prefs = preferencesStore.current
-        if (dirtyItems.isEmpty() && prefs.trackPrefsUpdatedAtMs <= 0L) return false
+        val shouldSendPrefs = prefs.trackPrefsDirty && prefs.trackPrefsUpdatedAtMs > 0L
+        if (dirtyItems.isEmpty() && !shouldSendPrefs) return false
 
         val snapshotPairs = dirtyItems.map { it.rawPath to it.lastUpdatedTs }
+        val prefsTsSnapshot = prefs.trackPrefsUpdatedAtMs
         val request = PlaybackSyncRequest(
             deviceId = preferencesStore.getOrCreateStatsDeviceId(),
             items = dirtyItems.map { meta ->
@@ -400,12 +752,12 @@ class StatsSyncManager(
                     updatedAtMs = meta.lastUpdatedTs
                 )
             },
-            prefs = if (prefs.trackPrefsUpdatedAtMs > 0L) {
+            prefs = if (shouldSendPrefs) {
                 PlaybackSyncPrefs(
                     preferredAudioLang = prefs.preferredAudioLang,
                     preferredSubtitleLang = prefs.preferredSubtitleLang,
                     subtitlesEnabled = prefs.subtitlesEnabled,
-                    updatedAtMs = prefs.trackPrefsUpdatedAtMs
+                    updatedAtMs = prefsTsSnapshot
                 )
             } else null
         )
@@ -427,7 +779,99 @@ class StatsSyncManager(
             snapshotPairs.filter { (path, _) -> path in ackedSet }
         }
         videoDb.markSynced(toClear)
+        if (shouldSendPrefs) {
+            preferencesStore.markTrackPrefsSynced(prefsTsSnapshot)
+        }
         return true
+    }
+
+    suspend fun syncQueueStructure(session: SavedAudioQueueSession): Boolean = syncMutex.withLock {
+        if (backedOffThisSession) return false
+        val auth = tokenManager.currentSession ?: return false
+        val baseUri = auth.serverUri.trim().trimEnd('/')
+        val token = auth.accessToken.trim()
+        if (baseUri.isBlank() || token.isBlank()) return false
+
+        val deviceId = preferencesStore.getOrCreateStatsDeviceId()
+        val deviceName = preferencesStore.getStatsDeviceName()
+        val req = AudioQueueSaveRequest(
+            deviceId = deviceId,
+            deviceName = deviceName,
+            queue = session.toSyncedQueueDto(
+                revision = getLocalQueueRevision(),
+                deviceId = deviceId,
+                deviceName = deviceName
+            )
+        )
+        return runCatching {
+            val resp = apiServiceProvider(baseUri).saveSyncedAudioQueue(req, "Bearer $token")
+            if (resp.code() == 404 || resp.code() == 501) {
+                markUnsupportedPreUpgrade(resp.code())
+                return@runCatching false
+            }
+            if (!resp.isSuccessful) return@runCatching false
+            val body = resp.body()
+            markServerSupported(body?.serverTimeMs ?: 0L)
+            val newRev = body?.revision?.takeIf { it > 0L } ?: body?.meta?.revision ?: 0L
+            if (newRev > 0L) setLocalQueueRevision(newRev)
+            _remoteQueuePrompt.value = null
+            true
+        }.getOrDefault(false)
+    }
+
+    suspend fun pullSyncedQueueIfNeeded(
+        force: Boolean = false,
+        saveToLocalWhenIdle: Boolean = true
+    ): SavedAudioQueueSession? = syncMutex.withLock {
+        if (!force && backedOffThisSession) return null
+        val auth = tokenManager.currentSession ?: return null
+        val baseUri = auth.serverUri.trim().trimEnd('/')
+        val token = auth.accessToken.trim()
+        if (baseUri.isBlank() || token.isBlank()) return null
+
+        val sinceRev = if (force) 0L else getLocalQueueRevision()
+        return runCatching {
+            val resp = apiServiceProvider(baseUri).getSyncedAudioQueue(sinceRevision = sinceRev, token = "Bearer $token")
+            if (resp.code() == 404 || resp.code() == 501) {
+                markUnsupportedPreUpgrade(resp.code())
+                return@runCatching null
+            }
+            if (!resp.isSuccessful) return@runCatching null
+            val body = resp.body() ?: return@runCatching null
+            markServerSupported(body.serverTimeMs)
+            if (body.unchanged) return@runCatching null
+            val remoteDto = body.queue ?: return@runCatching null
+            val converted = remoteDto.toSavedAudioQueueSession() ?: return@runCatching null
+            val rev = remoteDto.revision.takeIf { it > 0L } ?: body.meta?.revision ?: 0L
+            if (rev > 0L) setLocalQueueRevision(rev)
+            if (saveToLocalWhenIdle && isLocalMusicPlayingProvider?.invoke() != true) {
+                recentPlaybackManager?.saveAudioQueueSession(converted)
+            }
+            converted
+        }.getOrNull()
+    }
+
+    suspend fun deleteSyncedQueue(): Boolean = syncMutex.withLock {
+        if (backedOffThisSession) return false
+        val auth = tokenManager.currentSession ?: return false
+        val baseUri = auth.serverUri.trim().trimEnd('/')
+        val token = auth.accessToken.trim()
+        if (baseUri.isBlank() || token.isBlank()) return false
+
+        return runCatching {
+            val resp = apiServiceProvider(baseUri).deleteSyncedAudioQueue("Bearer $token")
+            if (resp.code() == 404 || resp.code() == 501) {
+                markUnsupportedPreUpgrade(resp.code())
+                return@runCatching false
+            }
+            if (resp.isSuccessful) {
+                setLocalQueueRevision(0L)
+                _remoteQueuePrompt.value = null
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
     }
 
     private suspend fun flushTombstonesLocked(baseUri: String, token: String): Boolean {
@@ -452,8 +896,24 @@ class StatsSyncManager(
         return cleared
     }
 
+    private class StreamingFileRequestBody(
+        private val file: Path,
+        private val mediaType: MediaType
+    ) : RequestBody() {
+        override fun contentType(): MediaType = mediaType
+        override fun contentLength(): Long = runCatching { Files.size(file) }.getOrDefault(-1L)
+        override fun writeTo(sink: BufferedSink) {
+            Files.newInputStream(file).source().use { src ->
+                sink.writeAll(src)
+            }
+        }
+    }
+
     companion object {
-        const val SYNC_BATCH_SIZE = 200
+        const val SYNC_BATCH_SIZE = 75
+        const val PLAYBACK_SYNC_BATCH_SIZE = 50
+        const val PULL_PAGE_SIZE = 200
         private const val MAX_BATCHES_PER_SYNC = 25
+        private const val MAX_PULL_PAGES = 20
     }
 }

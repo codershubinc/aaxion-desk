@@ -8,14 +8,21 @@ import com.codershubinc.aaxion_desk.core.data.TokenManager
 import com.codershubinc.aaxion_desk.core.data.VideoMetadataCacheDb
 import com.codershubinc.aaxion_desk.core.data.VideoPlaybackMeta
 import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
+import com.codershubinc.aaxion_desk.core.media.SavedAudioQueueSession
+import com.codershubinc.aaxion_desk.core.model.AudioQueueMetaDto
 import com.codershubinc.aaxion_desk.core.model.PlaybackSyncItem
+import com.codershubinc.aaxion_desk.core.model.RemoteDailySummaryDto
 import com.codershubinc.aaxion_desk.core.model.RemoteNowPlayingState
 import com.codershubinc.aaxion_desk.core.model.RemotePlaybackCommand
+import com.codershubinc.aaxion_desk.core.model.ServerMusicStatsSummary
 import com.codershubinc.aaxion_desk.core.model.sanitized
+import com.codershubinc.aaxion_desk.core.model.toSyncedQueueDto
 import com.codershubinc.aaxion_desk.core.model.toVideoPlaybackMeta
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,9 +46,10 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * Live OkHttp WebSocket client to `/api/v1/music/stats/ws` for real-time `LIVE_TICK`,
- * `SESSION_DELTA` + `SESSION_ACK`, remote `STATS_UPDATED`/`RESUME_UPDATED`, `ARTWORK_NEEDED`,
- * and remote playback commands (`PlayPause`/`Next`/`Previous`/`Seek`).
+ * Live OkHttp WebSocket client to `/api/v1/music/stats/ws` for lightweight real-time sync:
+ * `HELLO_SNAPSHOT` hydration (zero extra REST calls), throttled `LIVE_TICK` (< 2 KB, no base64),
+ * `SESSION_DELTA` + `SESSION_ACK`, `PLAYBACK_PROGRESS` / `RESUME_UPDATED`, `STATS_UPDATED`,
+ * `NOW_PLAYING`, `ARTWORK_NEEDED`, and remote `COMMAND` dispatch.
  * Gracefully halts reconnect attempts if the server responds `404`/`501` (pre-upgrade).
  */
 class LiveStatsWsClient(
@@ -56,6 +64,7 @@ class LiveStatsWsClient(
     private val nowMsProvider: () -> Long = { System.currentTimeMillis() }
 ) {
     private val gson = Gson()
+    private val deviceListType = object : TypeToken<List<RemoteNowPlayingState>>() {}.type
     private val started = AtomicBoolean(false)
     private val pendingDeltas = ConcurrentHashMap<String, AckedSessionSnapshot>()
     private val lastLiveTickSentMs = AtomicLong(0L)
@@ -74,14 +83,29 @@ class LiveStatsWsClient(
 
     var onRemoteCommand: ((RemotePlaybackCommand) -> Unit)? = null
 
+    /**
+     * Returns `true` if [rawPath] is currently open/playing locally, so inbound `RESUME_UPDATED`
+     * frames from other devices do not interrupt or overwrite active local playback.
+     */
+    var isLocalPathPlayingProvider: ((rawPath: String) -> Boolean)? = null
+
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
-    private val _remoteNowPlaying = MutableStateFlow<RemoteNowPlayingState?>(null)
-    val remoteNowPlaying: StateFlow<RemoteNowPlayingState?> = _remoteNowPlaying.asStateFlow()
+    private val _activeNowPlaying = MutableStateFlow<RemoteNowPlayingState?>(null)
+    val activeNowPlaying: StateFlow<RemoteNowPlayingState?> = _activeNowPlaying.asStateFlow()
+
+    // Alias retained for callers observing remoteNowPlaying
+    val remoteNowPlaying: StateFlow<RemoteNowPlayingState?> = _activeNowPlaying.asStateFlow()
+
+    private val _deviceStates = MutableStateFlow<List<RemoteNowPlayingState>>(emptyList())
+    val deviceStates: StateFlow<List<RemoteNowPlayingState>> = _deviceStates.asStateFlow()
 
     private val _lastRemoteStatsUpdateMs = MutableStateFlow(0L)
     val lastRemoteStatsUpdateMs: StateFlow<Long> = _lastRemoteStatsUpdateMs.asStateFlow()
+
+    private val _lastWsError = MutableStateFlow<String?>(null)
+    val lastWsError: StateFlow<String?> = _lastWsError.asStateFlow()
 
     fun start(scope: CoroutineScope) {
         wsScope = scope
@@ -161,7 +185,7 @@ class LiveStatsWsClient(
     }
 
     private suspend fun connectOnceSuspending(request: Request, serverUri: String): WsAttemptOutcome {
-        val doneSignal = kotlinx.coroutines.CompletableDeferred<WsAttemptOutcome>()
+        val doneSignal = CompletableDeferred<WsAttemptOutcome>()
         var wasOpened = false
 
         val socket = baseClient.newWebSocket(
@@ -171,6 +195,7 @@ class LiveStatsWsClient(
                     wasOpened = true
                     activeSocket = webSocket
                     _isConnected.value = true
+                    _lastWsError.value = null
                     startHeartbeat(webSocket)
                 }
 
@@ -243,6 +268,7 @@ class LiveStatsWsClient(
         durationMs: Long,
         listenedMs: Long,
         sourceApp: String = "aaxion_desk",
+        artworkHash: String = "",
         force: Boolean = false
     ): Boolean {
         val sock = activeSocket ?: return false
@@ -251,19 +277,22 @@ class LiveStatsWsClient(
             return false
         }
         lastLiveTickSentMs.set(now)
-        val payload = mapOf(
-            "type" to "LIVE_TICK",
-            "sessionId" to sessionId,
-            "playbackStatus" to playbackStatus,
-            "title" to title,
-            "artists" to artists,
-            "album" to album,
-            "trackId" to trackId,
-            "positionMs" to positionMs.coerceAtLeast(0L),
-            "durationMs" to durationMs.coerceAtLeast(0L),
-            "listenedMs" to listenedMs.coerceAtLeast(0L),
-            "sourceApp" to sourceApp
-        )
+        val payload = buildMap<String, Any> {
+            put("type", "LIVE_TICK")
+            put("sessionId", sessionId)
+            put("playbackStatus", playbackStatus)
+            put("title", title)
+            put("artists", artists)
+            put("album", album)
+            put("trackId", trackId)
+            put("positionMs", positionMs.coerceAtLeast(0L))
+            put("durationMs", durationMs.coerceAtLeast(0L))
+            put("listenedMs", listenedMs.coerceAtLeast(0L))
+            put("sourceApp", sourceApp)
+            if (artworkHash.isNotBlank()) {
+                put("artworkHash", artworkHash)
+            }
+        }
         return runCatching { sock.send(gson.toJson(payload)) }.getOrDefault(false)
     }
 
@@ -294,8 +323,81 @@ class LiveStatsWsClient(
                 "listenedMs" to record.listenedMs,
                 "durationMs" to record.durationMs,
                 "countedPlay" to record.countedPlay,
+                "playCountWeight" to if (record.countedPlay) 1 else 0,
                 "completed" to record.completed
             )
+        )
+        return runCatching { sock.send(gson.toJson(payload)) }.getOrDefault(false)
+    }
+
+    fun sendPlaybackProgress(meta: VideoPlaybackMeta): Boolean {
+        val sock = activeSocket ?: return false
+        if (meta.rawPath.isBlank()) return false
+        val payload = mapOf(
+            "type" to "PLAYBACK_PROGRESS",
+            "item" to PlaybackSyncItem(
+                rawPath = meta.rawPath,
+                mediaType = meta.mediaType,
+                title = meta.title,
+                subtitle = meta.subtitle,
+                artworkHint = VideoMetadataCacheDb.sanitizeArtworkHint(meta.artworkHint),
+                musicTrackId = 0L,
+                positionMs = meta.positionMs,
+                durationMs = meta.durationMs,
+                isWatched = meta.isWatched,
+                audioDelayUs = meta.audioDelayUs,
+                subtitleDelayUs = meta.subtitleDelayUs,
+                fileSize = meta.fileSize,
+                updatedAtMs = meta.lastUpdatedTs
+            )
+        )
+        return runCatching { sock.send(gson.toJson(payload)) }.getOrDefault(false)
+    }
+
+    fun sendCommand(targetDeviceId: String, action: String, positionMs: Long = 0L): Boolean {
+        val sock = activeSocket ?: return false
+        val payload = mapOf(
+            "type" to "COMMAND",
+            "targetDeviceId" to targetDeviceId,
+            "action" to action.lowercase(),
+            "positionMs" to positionMs.coerceAtLeast(0L)
+        )
+        return runCatching { sock.send(gson.toJson(payload)) }.getOrDefault(false)
+    }
+
+    fun sendQueueReplace(session: SavedAudioQueueSession, revision: Long): Boolean {
+        val sock = activeSocket ?: return false
+        if (session.items.isEmpty()) return false
+        val deviceId = preferencesStore.getOrCreateStatsDeviceId()
+        val deviceName = preferencesStore.getStatsDeviceName()
+        val payload = mapOf(
+            "type" to "QUEUE_REPLACE",
+            "queue" to session.toSyncedQueueDto(
+                revision = revision,
+                deviceId = deviceId,
+                deviceName = deviceName
+            )
+        )
+        return runCatching { sock.send(gson.toJson(payload)) }.getOrDefault(false)
+    }
+
+    fun sendQueueCursor(
+        revision: Long,
+        currentIndex: Int,
+        positionMs: Long,
+        durationMs: Long,
+        isShuffled: Boolean,
+        updatedAtMs: Long = nowMsProvider()
+    ): Boolean {
+        val sock = activeSocket ?: return false
+        val payload = mapOf(
+            "type" to "QUEUE_CURSOR",
+            "revision" to revision.coerceAtLeast(0L),
+            "currentIndex" to currentIndex.coerceAtLeast(0),
+            "positionMs" to positionMs.coerceAtLeast(0L),
+            "durationMs" to durationMs.coerceAtLeast(0L),
+            "isShuffled" to isShuffled,
+            "updatedAtMs" to updatedAtMs
         )
         return runCatching { sock.send(gson.toJson(payload)) }.getOrDefault(false)
     }
@@ -307,12 +409,36 @@ class LiveStatsWsClient(
             "HELLO_SNAPSHOT" -> {
                 val serverTimeMs = obj.longOrZero("serverTimeMs")
                 syncManager.markServerSupported(serverTimeMs)
-                wsScope?.launch(Dispatchers.IO) {
-                    syncManager.pullInitialRestore(force = true)
-                    syncManager.syncAll(force = true)
+
+                // Hydrate live state & summary directly from HELLO_SNAPSHOT (zero extra REST /summary calls!)
+                parseAndApplySummary(obj)
+                parseAndApplyTodaySummary(obj)
+                parseAndApplyNowPlaying(obj)
+                val shouldPullQueue = parseAndHandleQueueMeta(obj)
+
+                val needsPush = syncManager.hasPendingLocalDirty()
+                val needsInitialPull = (statsDb.getMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS)?.toLongOrNull() ?: 0L) <= 0L
+                if (needsPush || needsInitialPull || shouldPullQueue) {
+                    wsScope?.launch(Dispatchers.IO) {
+                        if (needsInitialPull) {
+                            syncManager.pullInitialRestore(force = true)
+                        }
+                        if (shouldPullQueue) {
+                            syncManager.pullSyncedQueueIfNeeded()
+                        }
+                        if (needsPush) {
+                            syncManager.syncAll(force = true)
+                        }
+                    }
                 }
             }
             "SESSION_ACK" -> {
+                val serverTimeMs = obj.longOrZero("serverTimeMs")
+                if (serverTimeMs > 0L) {
+                    syncManager.markServerSupported(serverTimeMs)
+                }
+                parseAndApplyTodaySummary(obj)
+
                 val ackedIds = mutableListOf<String>()
                 obj.getAsJsonArray("ackedIds")?.forEach { el ->
                     el?.asString?.takeIf { it.isNotBlank() }?.let(ackedIds::add)
@@ -323,20 +449,28 @@ class LiveStatsWsClient(
                 if (snapshots.isNotEmpty()) {
                     statsDb.markSessionsAcked(snapshots)
                 }
+
+                val missingArt = mutableListOf<String>()
+                obj.getAsJsonArray("missingArtworkSongIds")?.forEach { el ->
+                    el?.asString?.takeIf { it.isNotBlank() }?.let(missingArt::add)
+                }
+                if (missingArt.isNotEmpty()) {
+                    wsScope?.launch(Dispatchers.IO) {
+                        missingArt.forEach { songKey -> syncManager.uploadArtworkIfNeeded(songKey) }
+                    }
+                }
             }
             "STATS_UPDATED" -> {
                 _lastRemoteStatsUpdateMs.value = nowMsProvider()
+                val hydratedInline = parseAndApplySummary(obj)
+                parseAndApplyTodaySummary(obj)
                 val maybePull = obj.get("requiresPull")?.asBoolean ?: false
-                if (maybePull) {
+                if (!hydratedInline && maybePull) {
                     wsScope?.launch(Dispatchers.IO) { syncManager.pullInitialRestore() }
                 }
             }
             "NOW_PLAYING" -> {
-                val dataObj = obj.getAsJsonObject("data") ?: obj
-                val np = runCatching { gson.fromJson(dataObj, RemoteNowPlayingState::class.java)?.sanitized() }.getOrNull()
-                if (np != null) {
-                    _remoteNowPlaying.value = np
-                }
+                parseAndApplyNowPlaying(obj)
             }
             "RESUME_UPDATED" -> {
                 val itemObj = obj.getAsJsonObject("item") ?: obj.getAsJsonObject("data") ?: obj
@@ -344,6 +478,8 @@ class LiveStatsWsClient(
                     .getOrNull()
                     ?.toVideoPlaybackMeta(dirty = false)
                 if (meta != null) {
+                    // Never interrupt or overwrite a file currently playing locally.
+                    if (isLocalPathPlayingProvider?.invoke(meta.rawPath) == true) return
                     val tombstones = statsDb.getTombstones().associate { it.rawPath to it.deletedAtMs }
                     val deletedAt = tombstones[meta.rawPath]
                     if (deletedAt == null || meta.lastUpdatedTs > deletedAt) {
@@ -355,10 +491,25 @@ class LiveStatsWsClient(
                 }
             }
             "ARTWORK_NEEDED" -> {
-                val songId = obj.stringOrEmpty("songId").ifBlank { obj.stringOrEmpty("songKey") }
+                val songId = obj.stringOrEmpty("songKey").ifBlank { obj.stringOrEmpty("songId") }
                 if (songId.isNotBlank()) {
                     wsScope?.launch(Dispatchers.IO) {
                         syncManager.uploadArtworkIfNeeded(songId)
+                    }
+                }
+            }
+            "QUEUE_ACK" -> {
+                val ackRev = obj.longOrZero("revision").takeIf { it > 0L }
+                    ?: obj.getAsJsonObject("meta")?.longOrZero("revision")
+                    ?: 0L
+                if (ackRev > 0L) {
+                    syncManager.setLocalQueueRevision(ackRev)
+                }
+            }
+            "QUEUE_UPDATED" -> {
+                if (parseAndHandleQueueMeta(obj)) {
+                    wsScope?.launch(Dispatchers.IO) {
+                        syncManager.pullSyncedQueueIfNeeded()
                     }
                 }
             }
@@ -374,6 +525,70 @@ class LiveStatsWsClient(
                 if (cmd != null) {
                     onRemoteCommand?.invoke(cmd)
                 }
+            }
+            "ERROR" -> {
+                val code = obj.stringOrEmpty("code")
+                val msg = obj.stringOrEmpty("message")
+                val formatted = listOf(code, msg).filter { it.isNotBlank() }.joinToString(": ")
+                if (formatted.isNotBlank()) {
+                    _lastWsError.value = formatted
+                }
+            }
+        }
+    }
+
+    private fun parseAndApplySummary(obj: JsonObject): Boolean {
+        val summaryEl = obj.get("summary")
+        if (summaryEl != null && summaryEl.isJsonObject) {
+            val summary = runCatching { gson.fromJson(summaryEl, ServerMusicStatsSummary::class.java) }.getOrNull()
+            if (summary != null) {
+                syncManager.applyServerSummary(summary)
+                _lastRemoteStatsUpdateMs.value = nowMsProvider()
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun parseAndApplyTodaySummary(obj: JsonObject) {
+        val todayEl = obj.get("todaySummary")
+        if (todayEl != null && todayEl.isJsonObject) {
+            val today = runCatching { gson.fromJson(todayEl, RemoteDailySummaryDto::class.java) }.getOrNull()
+            if (today != null) {
+                syncManager.applyTodaySummary(today)
+            }
+        }
+    }
+
+    private fun parseAndHandleQueueMeta(obj: JsonObject): Boolean {
+        val metaEl = obj.get("queueMeta") ?: obj.get("meta")
+        val targetObj = if (metaEl != null && metaEl.isJsonObject) metaEl.asJsonObject else return false
+        val meta = runCatching { gson.fromJson(targetObj, AudioQueueMetaDto::class.java) }.getOrNull() ?: return false
+        return syncManager.handleIncomingQueueMeta(meta)
+    }
+
+    private fun parseAndApplyNowPlaying(obj: JsonObject) {
+        val activeEl = obj.get("activeNowPlaying")
+        if (activeEl != null && activeEl.isJsonObject) {
+            val np = runCatching { gson.fromJson(activeEl, RemoteNowPlayingState::class.java)?.sanitized() }.getOrNull()
+            if (np != null) _activeNowPlaying.value = np
+        } else if (activeEl != null && activeEl.isJsonNull) {
+            _activeNowPlaying.value = null
+        } else {
+            val dataObj = obj.getAsJsonObject("data")
+            if (dataObj != null) {
+                val np = runCatching { gson.fromJson(dataObj, RemoteNowPlayingState::class.java)?.sanitized() }.getOrNull()
+                if (np != null) _activeNowPlaying.value = np
+            }
+        }
+
+        val devicesEl = obj.get("deviceStates")
+        if (devicesEl != null && devicesEl.isJsonArray) {
+            val list = runCatching {
+                gson.fromJson<List<RemoteNowPlayingState>>(devicesEl, deviceListType).orEmpty().map { it.sanitized() }
+            }.getOrNull()
+            if (list != null) {
+                _deviceStates.value = list
             }
         }
     }

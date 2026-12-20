@@ -1,8 +1,14 @@
 package com.codershubinc.aaxion_desk.core.network
 
 import com.codershubinc.aaxion_desk.core.model.AddTrackResponse
+import com.codershubinc.aaxion_desk.core.model.AudioQueueGetResponse
+import com.codershubinc.aaxion_desk.core.model.AudioQueueSaveRequest
+import com.codershubinc.aaxion_desk.core.model.AudioQueueSaveResponse
 import com.codershubinc.aaxion_desk.core.model.FileItem
+import com.codershubinc.aaxion_desk.core.model.ImportReport
 import com.codershubinc.aaxion_desk.core.model.LoginResponse
+import com.codershubinc.aaxion_desk.core.model.MusicPlayEventView
+import com.codershubinc.aaxion_desk.core.model.MusicStatsLiveResponse
 import com.codershubinc.aaxion_desk.core.model.MusicStatsPullResponse
 import com.codershubinc.aaxion_desk.core.model.MusicStatsSyncRequest
 import com.codershubinc.aaxion_desk.core.model.MusicStatsSyncResponse
@@ -12,8 +18,11 @@ import com.codershubinc.aaxion_desk.core.model.PingResponse
 import com.codershubinc.aaxion_desk.core.model.PlaybackStateResponse
 import com.codershubinc.aaxion_desk.core.model.PlaybackSyncRequest
 import com.codershubinc.aaxion_desk.core.model.PlaybackSyncResponse
+import com.codershubinc.aaxion_desk.core.model.RemoteDailySummaryDto
 import com.codershubinc.aaxion_desk.core.model.RootPathResponse
 import com.codershubinc.aaxion_desk.core.model.ServerInfoResponse
+import com.codershubinc.aaxion_desk.core.model.ServerMusicStatsSummary
+import com.codershubinc.aaxion_desk.core.model.ServerSongStat
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_desk.core.model.TempShareResponse
 import com.codershubinc.aaxion_desk.core.model.TokenGenerateResponse
@@ -32,6 +41,7 @@ import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Streaming
 import retrofit2.http.Url
 
 interface ApiService {
@@ -160,10 +170,51 @@ interface ApiService {
     @GET(ApiEndpoints.MUSIC_STATS.PULL)
     suspend fun pullMusicStats(
         @Query("sinceMs") sinceMs: Long,
-        @Query("limit") limit: Int = 500,
+        @Query("limit") limit: Int = 200,
         @Query("scope") scope: String = "user",
         @Header("Authorization") token: String
     ): Response<MusicStatsPullResponse>
+
+    @GET(ApiEndpoints.MUSIC_STATS.SUMMARY)
+    suspend fun getMusicStatsSummary(
+        @Query("date") date: String,
+        @Query("deviceId") deviceId: String? = null,
+        @Header("Authorization") token: String
+    ): Response<ServerMusicStatsSummary>
+
+    @GET(ApiEndpoints.MUSIC_STATS.TRACKS)
+    suspend fun getMusicStatsTracks(
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0,
+        @Query("sort") sort: String = "play_count",
+        @Query("deviceId") deviceId: String? = null,
+        @Query("q") q: String? = null,
+        @Header("Authorization") token: String
+    ): Response<List<ServerSongStat>>
+
+    @GET(ApiEndpoints.MUSIC_STATS.PLAYS)
+    suspend fun getMusicStatsPlays(
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0,
+        @Query("fromMs") fromMs: Long? = null,
+        @Query("toMs") toMs: Long? = null,
+        @Query("deviceId") deviceId: String? = null,
+        @Query("songId") songId: String? = null,
+        @Header("Authorization") token: String
+    ): Response<List<MusicPlayEventView>>
+
+    @GET(ApiEndpoints.MUSIC_STATS.DAILY)
+    suspend fun getMusicStatsDaily(
+        @Query("from") from: String,
+        @Query("to") to: String,
+        @Query("deviceId") deviceId: String? = null,
+        @Header("Authorization") token: String
+    ): Response<List<RemoteDailySummaryDto>>
+
+    @GET(ApiEndpoints.MUSIC_STATS.LIVE)
+    suspend fun getMusicStatsLive(
+        @Header("Authorization") token: String
+    ): Response<MusicStatsLiveResponse>
 
     @POST("${ApiEndpoints.MUSIC_STATS.ARTWORK}/{songId}")
     suspend fun uploadMusicStatArtwork(
@@ -171,6 +222,30 @@ interface ApiService {
         @Body jpegBytes: RequestBody,
         @Header("Authorization") token: String
     ): Response<ResponseBody>
+
+    @Streaming
+    @GET(ApiEndpoints.MUSIC_STATS.BACKUP)
+    suspend fun downloadMusicStatsBackup(
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @Multipart
+    @POST(ApiEndpoints.MUSIC_STATS.RESTORE)
+    suspend fun restoreMusicStatsBackup(
+        @Part file: MultipartBody.Part,
+        @Query("dryRun") dryRun: Boolean = true,
+        @Query("tzOffsetMin") tzOffsetMin: Int = 0,
+        @Header("Authorization") token: String
+    ): Response<ImportReport>
+
+    @Multipart
+    @POST(ApiEndpoints.MUSIC_STATS.IMPORT_SYNKER)
+    suspend fun importSynkerBackup(
+        @Part file: MultipartBody.Part,
+        @Query("dryRun") dryRun: Boolean = true,
+        @Query("tzOffsetMin") tzOffsetMin: Int = 0,
+        @Header("Authorization") token: String
+    ): Response<ImportReport>
 
     @POST(ApiEndpoints.PLAYBACK.SYNC)
     suspend fun syncPlaybackState(
@@ -188,6 +263,23 @@ interface ApiService {
     @DELETE(ApiEndpoints.PLAYBACK.STATE)
     suspend fun deletePlaybackState(
         @Query("rawPath") rawPath: String,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @GET(ApiEndpoints.PLAYBACK.QUEUE)
+    suspend fun getSyncedAudioQueue(
+        @Query("sinceRevision") sinceRevision: Long = 0L,
+        @Header("Authorization") token: String
+    ): Response<AudioQueueGetResponse>
+
+    @POST(ApiEndpoints.PLAYBACK.QUEUE)
+    suspend fun saveSyncedAudioQueue(
+        @Body request: AudioQueueSaveRequest,
+        @Header("Authorization") token: String
+    ): Response<AudioQueueSaveResponse>
+
+    @DELETE(ApiEndpoints.PLAYBACK.QUEUE)
+    suspend fun deleteSyncedAudioQueue(
         @Header("Authorization") token: String
     ): Response<ResponseBody>
 }

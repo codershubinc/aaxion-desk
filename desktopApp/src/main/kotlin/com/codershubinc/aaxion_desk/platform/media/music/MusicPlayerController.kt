@@ -51,6 +51,7 @@ class MusicPlayerController(
     private var progressJob: Job? = null
     private var autoAdvanceJob: Job? = null
     private var lastQueueProgressSyncAt: Long = 0L
+    private var lastQueueCursorWsSentAt: Long = 0L
     private var seekGuardTargetMs: Long = -1L
     private var seekGuardUntilElapsedMs: Long = 0L
 
@@ -109,7 +110,7 @@ class MusicPlayerController(
                 if (snap?.flushedToDb == true || snap?.crossedPlayThreshold == true) {
                     emitSessionDeltaAndTriggerSync(snap.toRecord(nowMsProvider()))
                 }
-                persistQueueProgressNow(force = true)
+                persistQueueProgressNow(force = true, sendCursor = true)
                 publishMediaSession()
                 pushLiveTick(playbackStatus = "Paused", snapshot = snap, force = true)
             }
@@ -380,6 +381,7 @@ class MusicPlayerController(
     }
 
     fun playNext() {
+        val prevQueue = _uiState.value.queue
         val snap = queueHandler.advanceNext() ?: return
         val item = snap.activeTrack ?: return
         playJob?.cancel()
@@ -387,7 +389,11 @@ class MusicPlayerController(
         autoAdvanceJob?.cancel()
         mediaEngine.acquireSession(MediaPlaybackOwner.MUSIC)
         startTrackPlayback(item, snap)
-        saveFullQueueSession(positionMs = 0L)
+        if (snap.queue != prevQueue) {
+            saveFullQueueSession(positionMs = 0L)
+        } else {
+            persistQueueProgressNow(force = true, sendCursor = true)
+        }
     }
 
     fun playPrevious() {
@@ -397,6 +403,7 @@ class MusicPlayerController(
             seekTo(0L)
             return
         }
+        val prevQueue = state.queue
         val snap = queueHandler.stepPrevious() ?: return
         val item = snap.activeTrack ?: return
         playJob?.cancel()
@@ -404,7 +411,11 @@ class MusicPlayerController(
         autoAdvanceJob?.cancel()
         mediaEngine.acquireSession(MediaPlaybackOwner.MUSIC)
         startTrackPlayback(item, snap)
-        saveFullQueueSession(positionMs = 0L)
+        if (snap.queue != prevQueue) {
+            saveFullQueueSession(positionMs = 0L)
+        } else {
+            persistQueueProgressNow(force = true, sendCursor = true)
+        }
     }
 
     fun togglePlayPause() {
@@ -421,7 +432,7 @@ class MusicPlayerController(
         seekGuardTargetMs = clamped
         seekGuardUntilElapsedMs = nowMsProvider() + SEEK_GUARD_DURATION_MS
         _uiState.update { it.copy(currentPositionMs = clamped) }
-        persistQueueProgressNow(force = true)
+        persistQueueProgressNow(force = true, sendCursor = true)
         publishMediaSession()
         mediaSessionManager?.notifySeeked(clamped)
         pushLiveTick(
@@ -634,33 +645,52 @@ class MusicPlayerController(
                 isLibraryTrack = item.isLibraryTrack
             )
         }
-        manager.saveAudioQueueSession(
-            SavedAudioQueueSession(
-                queueLabel = state.queueLabel.ifBlank { "Music Queue" },
-                currentIndex = activeIdx,
-                positionMs = positionMs.coerceAtLeast(0L),
-                durationMs = activeDur.coerceAtLeast(0L),
-                isShuffled = snap.isShuffle,
-                items = savedItems
-            )
+        val session = SavedAudioQueueSession(
+            queueLabel = state.queueLabel.ifBlank { "Music Queue" },
+            currentIndex = activeIdx,
+            positionMs = positionMs.coerceAtLeast(0L),
+            durationMs = activeDur.coerceAtLeast(0L),
+            isShuffled = snap.isShuffle,
+            items = savedItems
         )
+        manager.saveAudioQueueSession(session)
         lastQueueProgressSyncAt = nowMsProvider()
+        val rev = statsSyncManager?.getLocalQueueRevision() ?: 0L
+        val sentWs = liveStatsWsClient?.sendQueueReplace(session, rev) ?: false
+        if (!sentWs && statsSyncManager != null) {
+            scope.launch(Dispatchers.IO) {
+                statsSyncManager.syncQueueStructure(session)
+            }
+        }
     }
 
-    private fun persistQueueProgressNow(force: Boolean) {
+    private fun persistQueueProgressNow(force: Boolean, sendCursor: Boolean = false) {
         val manager = recentPlaybackManager ?: return
         val state = _uiState.value
         if (!state.isActive || state.queue.isEmpty()) return
         val nowMs = nowMsProvider()
-        if (!force && (nowMs - lastQueueProgressSyncAt) < PROGRESS_SYNC_INTERVAL_MS) {
-            return
+        if (force || (nowMs - lastQueueProgressSyncAt) >= PROGRESS_SYNC_INTERVAL_MS) {
+            lastQueueProgressSyncAt = nowMs
+            manager.updateAudioQueueProgress(
+                index = state.queueIndex,
+                positionMs = state.currentPositionMs.coerceAtLeast(0L),
+                durationMs = state.durationMs.coerceAtLeast(0L)
+            )
         }
-        lastQueueProgressSyncAt = nowMs
-        manager.updateAudioQueueProgress(
-            index = state.queueIndex,
-            positionMs = state.currentPositionMs.coerceAtLeast(0L),
-            durationMs = state.durationMs.coerceAtLeast(0L)
-        )
+        val shouldSendCursor = sendCursor ||
+            (state.isPlaying && (nowMs - lastQueueCursorWsSentAt) >= QUEUE_CURSOR_INTERVAL_MS)
+        if (shouldSendCursor) {
+            val ws = liveStatsWsClient ?: return
+            lastQueueCursorWsSentAt = nowMs
+            ws.sendQueueCursor(
+                revision = statsSyncManager?.getLocalQueueRevision() ?: 0L,
+                currentIndex = state.queueIndex,
+                positionMs = state.currentPositionMs.coerceAtLeast(0L),
+                durationMs = state.durationMs.coerceAtLeast(0L),
+                isShuffled = state.isShuffle,
+                updatedAtMs = nowMs
+            )
+        }
     }
 
     private fun startProgressMonitor(item: AudioQueueItem) {
@@ -709,6 +739,7 @@ class MusicPlayerController(
 
     companion object {
         private const val PROGRESS_SYNC_INTERVAL_MS = 3_000L
+        private const val QUEUE_CURSOR_INTERVAL_MS = 15_000L
         private const val SEEK_GUARD_DURATION_MS = 800L
         private const val STARTUP_SEEK_GUARD_DURATION_MS = 1_500L
     }

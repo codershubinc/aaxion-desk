@@ -4,6 +4,8 @@ import com.codershubinc.aaxion_desk.core.data.LocalPlaySessionRecord
 import com.codershubinc.aaxion_desk.core.data.MusicStatsDb
 import com.codershubinc.aaxion_desk.core.data.VideoMetadataCacheDb
 import com.codershubinc.aaxion_desk.core.data.VideoPlaybackMeta
+import com.codershubinc.aaxion_desk.core.media.SavedAudioQueueSession
+import com.codershubinc.aaxion_desk.core.media.SavedAudioQueueTrack
 import com.codershubinc.aaxion_desk.core.media.music.SongKeyHelper
 import com.google.gson.annotations.SerializedName
 
@@ -27,6 +29,7 @@ data class MusicPlaySyncEvent(
     @SerializedName("listenedMs") val listenedMs: Long,
     @SerializedName("durationMs") val durationMs: Long,
     @SerializedName("countedPlay") val countedPlay: Boolean,
+    @SerializedName("playCountWeight") val playCountWeight: Int = if (countedPlay) 1 else 0,
     @SerializedName("completed") val completed: Boolean,
     @SerializedName("hasArtwork") val hasArtwork: Boolean = false
 )
@@ -89,6 +92,8 @@ data class PlaybackSyncRequest(
 
 data class PlaybackSyncResponse(
     @SerializedName("ackedPaths") val ackedPaths: List<String> = emptyList(),
+    @SerializedName("items") val items: List<PlaybackSyncItem> = emptyList(),
+    @SerializedName("prefs") val prefs: PlaybackSyncPrefs? = null,
     @SerializedName("serverTimeMs") val serverTimeMs: Long = 0L
 )
 
@@ -97,6 +102,213 @@ data class PlaybackStateResponse(
     @SerializedName("prefs") val prefs: PlaybackSyncPrefs? = null,
     @SerializedName("serverTimeMs") val serverTimeMs: Long = 0L
 )
+
+data class DeviceStatsDto(
+    @SerializedName("deviceId") val deviceId: String = "",
+    @SerializedName("deviceName") val deviceName: String = "",
+    @SerializedName("platform") val platform: String = "",
+    @SerializedName("playCount") val playCount: Long = 0L,
+    @SerializedName("totalListenMs") val totalListenMs: Long = 0L,
+    @SerializedName("lastSeenMs") val lastSeenMs: Long = 0L
+)
+
+data class ServerSongStat(
+    @SerializedName("songKey") val songKey: String = "",
+    @SerializedName("trackId") val trackId: Long = 0L,
+    @SerializedName("title") val title: String = "",
+    @SerializedName("artists") val artists: List<String> = emptyList(),
+    @SerializedName("album") val album: String = "",
+    @SerializedName("playCount") val playCount: Long = 0L,
+    @SerializedName("totalListenMs") val totalListenMs: Long = 0L,
+    @SerializedName("lastPlayedMs") val lastPlayedMs: Long = 0L,
+    @SerializedName("hasArtwork") val hasArtwork: Boolean = false
+)
+
+data class ServerArtistStat(
+    @SerializedName("artist") val artist: String = "",
+    @SerializedName("playCount") val playCount: Long = 0L,
+    @SerializedName("totalListenMs") val totalListenMs: Long = 0L,
+    @SerializedName("uniqueSongsCount") val uniqueSongsCount: Int = 0
+)
+
+data class ServerMusicStatsSummary(
+    @SerializedName("totalPlayCount") val totalPlayCount: Long = 0L,
+    @SerializedName("totalListenMs") val totalListenMs: Long = 0L,
+    @SerializedName("uniqueSongsCount") val uniqueSongsCount: Int = 0,
+    @SerializedName("uniqueArtistsCount") val uniqueArtistsCount: Int = 0,
+    @SerializedName("deviceCount") val deviceCount: Int = 0,
+    @SerializedName("activeDaysCount") val activeDaysCount: Int = 0,
+    @SerializedName("currentStreakDays") val currentStreakDays: Int = 0,
+    @SerializedName("longestStreakDays") val longestStreakDays: Int = 0,
+    @SerializedName("trackedFromDate") val trackedFromDate: String = "",
+    @SerializedName("today") val today: RemoteDailySummaryDto? = null,
+    @SerializedName("perDevice") val perDevice: List<DeviceStatsDto> = emptyList(),
+    @SerializedName("topSongs") val topSongs: List<ServerSongStat> = emptyList(),
+    @SerializedName("topArtists") val topArtists: List<ServerArtistStat> = emptyList(),
+    @SerializedName("recentDaily") val recentDaily: List<RemoteDailySummaryDto> = emptyList()
+)
+
+data class MusicPlayEventView(
+    @SerializedName("eventId") val eventId: String = "",
+    @SerializedName("songKey") val songKey: String = "",
+    @SerializedName("trackId") val trackId: Long = 0L,
+    @SerializedName("title") val title: String = "",
+    @SerializedName("artists") val artists: List<String> = emptyList(),
+    @SerializedName("album") val album: String = "",
+    @SerializedName("deviceId") val deviceId: String = "",
+    @SerializedName("deviceName") val deviceName: String = "",
+    @SerializedName("sourceApp") val sourceApp: String = "",
+    @SerializedName("playedAtMs") val playedAtMs: Long = 0L,
+    @SerializedName("dateLocal") val dateLocal: String = "",
+    @SerializedName("listenedMs") val listenedMs: Long = 0L,
+    @SerializedName("durationMs") val durationMs: Long = 0L,
+    @SerializedName("countedPlay") val countedPlay: Boolean = false,
+    @SerializedName("completed") val completed: Boolean = false
+)
+
+data class MusicStatsLiveResponse(
+    @SerializedName("activeNowPlaying") val activeNowPlaying: RemoteNowPlayingState? = null,
+    @SerializedName("deviceStates") val deviceStates: List<RemoteNowPlayingState> = emptyList(),
+    @SerializedName("serverTimeMs") val serverTimeMs: Long = 0L
+)
+
+data class ImportReport(
+    @SerializedName("format") val format: String = "",
+    @SerializedName("dryRun") val dryRun: Boolean = false,
+    @SerializedName("backupPath") val backupPath: String = "",
+    @SerializedName("deviceId") val deviceId: String = "",
+    @SerializedName("deviceName") val deviceName: String = "",
+    @SerializedName("tracksImported") val tracksImported: Int = 0,
+    @SerializedName("playsImported") val playsImported: Int = 0,
+    @SerializedName("playsSkippedDupes") val playsSkippedDupes: Int = 0,
+    @SerializedName("dailyStatsImported") val dailyStatsImported: Int = 0,
+    @SerializedName("artworksSaved") val artworksSaved: Int = 0,
+    @SerializedName("linkedAaxionTracks") val linkedAaxionTracks: Int = 0,
+    @SerializedName("warnings") val warnings: List<String> = emptyList()
+)
+
+data class SyncedAudioQueueTrackDto(
+    @SerializedName("id") val id: Long? = null,
+    @SerializedName("title") val title: String = "",
+    @SerializedName("artist") val artist: String = "",
+    @SerializedName("album") val album: String = "",
+    @SerializedName("durationMs") val durationMs: Long = 0L,
+    @SerializedName("imagePath") val imagePath: String = "",
+    @SerializedName("rawPath") val rawPath: String = "",
+    @SerializedName("size") val size: Long = 0L,
+    @SerializedName("ytUri") val ytUri: String = "",
+    @SerializedName("subsPath") val subsPath: String = "",
+    @SerializedName("isLibraryTrack") val isLibraryTrack: Boolean = true
+)
+
+data class AudioQueueMetaDto(
+    @SerializedName("revision") val revision: Long = 0L,
+    @SerializedName("queueLabel") val queueLabel: String = "Music Queue",
+    @SerializedName("currentIndex") val currentIndex: Int = 0,
+    @SerializedName("positionMs") val positionMs: Long = 0L,
+    @SerializedName("durationMs") val durationMs: Long = 0L,
+    @SerializedName("isShuffled") val isShuffled: Boolean = false,
+    @SerializedName("itemCount") val itemCount: Int = 0,
+    @SerializedName("lastDeviceId") val lastDeviceId: String = "",
+    @SerializedName("lastDeviceName") val lastDeviceName: String = "",
+    @SerializedName("updatedAtMs") val updatedAtMs: Long = 0L
+)
+
+data class SyncedAudioQueueDto(
+    @SerializedName("revision") val revision: Long = 0L,
+    @SerializedName("queueLabel") val queueLabel: String = "Music Queue",
+    @SerializedName("currentIndex") val currentIndex: Int = 0,
+    @SerializedName("positionMs") val positionMs: Long = 0L,
+    @SerializedName("durationMs") val durationMs: Long = 0L,
+    @SerializedName("isShuffled") val isShuffled: Boolean = false,
+    @SerializedName("items") val items: List<SyncedAudioQueueTrackDto> = emptyList(),
+    @SerializedName("lastDeviceId") val lastDeviceId: String = "",
+    @SerializedName("lastDeviceName") val lastDeviceName: String = "",
+    @SerializedName("updatedAtMs") val updatedAtMs: Long = 0L
+)
+
+data class AudioQueueGetResponse(
+    @SerializedName("unchanged") val unchanged: Boolean = false,
+    @SerializedName("meta") val meta: AudioQueueMetaDto? = null,
+    @SerializedName("queue") val queue: SyncedAudioQueueDto? = null,
+    @SerializedName("serverTimeMs") val serverTimeMs: Long = 0L
+)
+
+data class AudioQueueSaveRequest(
+    @SerializedName("deviceId") val deviceId: String,
+    @SerializedName("deviceName") val deviceName: String = "",
+    @SerializedName("queue") val queue: SyncedAudioQueueDto
+)
+
+data class AudioQueueSaveResponse(
+    @SerializedName("revision") val revision: Long = 0L,
+    @SerializedName("meta") val meta: AudioQueueMetaDto? = null,
+    @SerializedName("serverTimeMs") val serverTimeMs: Long = 0L
+)
+
+fun SavedAudioQueueSession.toSyncedQueueDto(
+    revision: Long,
+    deviceId: String,
+    deviceName: String = "",
+    maxItems: Int = 250
+): SyncedAudioQueueDto {
+    val capped = items.take(maxItems).map { track ->
+        SyncedAudioQueueTrackDto(
+            id = track.id,
+            title = track.title,
+            artist = track.artist,
+            album = track.album,
+            durationMs = track.durationMs.coerceAtLeast(0L),
+            imagePath = track.imagePath,
+            rawPath = MusicStatsDb.sanitizePersistableRawPath(track.rawPath),
+            size = track.size.coerceAtLeast(0L),
+            ytUri = track.ytUri,
+            subsPath = track.subsPath,
+            isLibraryTrack = track.isLibraryTrack
+        )
+    }
+    return SyncedAudioQueueDto(
+        revision = revision.coerceAtLeast(0L),
+        queueLabel = queueLabel.ifBlank { "Music Queue" },
+        currentIndex = if (capped.isEmpty()) 0 else currentIndex.coerceIn(0, capped.lastIndex),
+        positionMs = positionMs.coerceAtLeast(0L),
+        durationMs = durationMs.coerceAtLeast(0L),
+        isShuffled = isShuffled,
+        items = capped,
+        lastDeviceId = deviceId,
+        lastDeviceName = deviceName,
+        updatedAtMs = updatedAtTs
+    )
+}
+
+fun SyncedAudioQueueDto.toSavedAudioQueueSession(): SavedAudioQueueSession? {
+    val mapped = items.take(250).map { t ->
+        SavedAudioQueueTrack(
+            id = t.id,
+            title = safeString(t.title),
+            artist = safeString(t.artist),
+            album = safeString(t.album),
+            durationMs = t.durationMs.coerceAtLeast(0L),
+            imagePath = safeString(t.imagePath),
+            artworkUrl = null, // Never persist tokenized URLs; rebuilt dynamically on resume
+            rawPath = MusicStatsDb.sanitizePersistableRawPath(safeString(t.rawPath)),
+            size = t.size.coerceAtLeast(0L),
+            ytUri = safeString(t.ytUri),
+            subsPath = safeString(t.subsPath),
+            isLibraryTrack = t.isLibraryTrack
+        )
+    }
+    if (mapped.isEmpty()) return null
+    return SavedAudioQueueSession(
+        queueLabel = safeString(queueLabel).ifBlank { "Music Queue" },
+        currentIndex = currentIndex.coerceIn(0, mapped.lastIndex),
+        positionMs = positionMs.coerceAtLeast(0L),
+        durationMs = durationMs.coerceAtLeast(0L),
+        isShuffled = isShuffled,
+        items = mapped,
+        updatedAtTs = updatedAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+    )
+}
 
 data class RemoteNowPlayingState(
     @SerializedName("deviceId") val deviceId: String = "",

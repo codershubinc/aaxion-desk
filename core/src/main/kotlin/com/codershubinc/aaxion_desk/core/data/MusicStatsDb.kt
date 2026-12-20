@@ -595,6 +595,29 @@ class MusicStatsDb(
         }
     }
 
+    fun getUploadedArtworkKeys(): Set<String> {
+        val raw = getMeta(META_UPLOADED_ARTWORK_KEYS).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split('\n').map { it.trim() }.filter { it.isNotBlank() }.toSet()
+    }
+
+    fun markArtworkUploaded(songKey: String) {
+        val clean = songKey.trim()
+        if (clean.isBlank()) return
+        synchronized(lock) {
+            val existing = getUploadedArtworkKeys().toMutableSet()
+            if (existing.add(clean)) {
+                setMeta(META_UPLOADED_ARTWORK_KEYS, existing.joinToString("\n"))
+            }
+        }
+    }
+
+    fun isArtworkUploaded(songKey: String): Boolean {
+        val clean = songKey.trim()
+        if (clean.isBlank()) return false
+        return clean in getUploadedArtworkKeys()
+    }
+
     fun addTombstone(rawPath: String, deletedAtMs: Long = System.currentTimeMillis()) {
         if (rawPath.isBlank()) return
         synchronized(lock) {
@@ -752,6 +775,8 @@ class MusicStatsDb(
         const val META_LAST_BACKUP_MS = "last_backup_ms"
         const val META_SERVER_SYNC_SUPPORTED = "server_sync_supported"
         const val META_SERVER_SYNC_CHECKED_MS = "server_sync_checked_ms"
+        const val META_UPLOADED_ARTWORK_KEYS = "uploaded_artwork_keys"
+        const val META_QUEUE_REVISION = "synced_queue_revision"
 
         fun formatDateLocal(epochMs: Long, zoneId: ZoneId = ZoneId.systemDefault()): Pair<String, Int> {
             val instant = Instant.ofEpochMilli(epochMs)
