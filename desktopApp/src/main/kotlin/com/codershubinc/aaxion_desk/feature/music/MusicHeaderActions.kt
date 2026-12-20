@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LibraryAdd
@@ -83,6 +84,7 @@ fun MusicHeaderActions(
     onPlayAll: () -> Unit,
     onRefresh: () -> Unit,
     onAddTrack: (() -> Unit)? = null,
+    onOpenStats: (() -> Unit)? = null,
     onExitMusicMode: (() -> Unit)? = null,
     onSearchFocusChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -169,6 +171,14 @@ fun MusicHeaderActions(
                 icon = Icons.Default.Refresh,
                 onClick = onRefresh
             )
+
+            if (onOpenStats != null) {
+                SecondaryToolbarPill(
+                    text = "Stats",
+                    icon = Icons.Default.BarChart,
+                    onClick = onOpenStats
+                )
+            }
 
             ViewModeSegmentedToggle(
                 viewMode = viewMode,
@@ -333,7 +343,7 @@ private fun ShufflePrimaryPill(
 }
 
 @Composable
-private fun SecondaryToolbarPill(
+internal fun SecondaryToolbarPill(
     text: String,
     icon: ImageVector,
     onClick: () -> Unit
