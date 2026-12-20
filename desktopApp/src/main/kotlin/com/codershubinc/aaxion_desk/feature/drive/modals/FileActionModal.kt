@@ -53,6 +53,7 @@ import com.codershubinc.aaxion_desk.ui.components.resolveFileStyle
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusModal
 import com.codershubinc.aaxion_desk.ui.theme.GlassBrushes
 import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMicro
 
 @Composable
 fun FileActionModal(
@@ -119,7 +120,7 @@ fun FileActionModal(
                         .padding(bottom = 10.dp)
                         .width(36.dp)
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(CornerRadiusMicro))
                         .background(Color.White.copy(alpha = 0.25f))
                 )
 

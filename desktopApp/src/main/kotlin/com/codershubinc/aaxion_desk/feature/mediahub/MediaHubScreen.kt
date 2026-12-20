@@ -107,6 +107,12 @@ import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextSlateLight
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCompact
+import com.codershubinc.aaxion_desk.ui.theme.MediaPosterDark
+import com.codershubinc.aaxion_desk.ui.theme.MediaScrimBase
+import com.codershubinc.aaxion_desk.ui.theme.MediaScrimBottom
+import com.codershubinc.aaxion_desk.ui.theme.StageMintAccent
+import com.codershubinc.aaxion_desk.ui.theme.TextOverviewLight
 
 @Composable
 fun MediaHubScreen(
@@ -416,7 +422,7 @@ private fun MediaHubPosterCard(
             .fillMaxWidth()
             .aspectRatio(2f / 3f)
             .clip(RoundedCornerShape(CornerRadiusMedium))
-            .background(Color(0xFF0E1118))
+            .background(MediaPosterDark)
             .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(CornerRadiusMedium))
             .pointerHand()
             .clickable(onClick = onClick)
@@ -453,7 +459,7 @@ private fun MediaHubPosterCard(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .fillMaxSize(0.58f)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF080A0F))))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, MediaScrimBase)))
         )
 
         if (entry.status.equals("completed", ignoreCase = true)) {
@@ -466,7 +472,7 @@ private fun MediaHubPosterCard(
                     .background(Color.Black.copy(alpha = 0.65f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Check, null, tint = Color(0xFF34D399), modifier = Modifier.size(14.dp))
+                Icon(Icons.Default.Check, null, tint = StageMintAccent, modifier = Modifier.size(14.dp))
             }
         }
 
@@ -474,7 +480,7 @@ private fun MediaHubPosterCard(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(10.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(CornerRadiusCompact))
                 .background(if (isSeries) AccentAmber else Color.Black.copy(alpha = 0.65f))
                 .padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
@@ -563,7 +569,7 @@ private fun MediaHubDetailsDialog(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), Color(0xEE080A0F))))
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), MediaScrimBottom)))
             )
             Box(
                 modifier = Modifier
@@ -599,9 +605,9 @@ private fun MediaHubDetailsDialog(
                         entry.genres.take(4).forEach { g ->
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusCompact))
                                     .background(Color.Black.copy(alpha = 0.55f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
+                                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(CornerRadiusCompact))
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(g, color = TextSecondary, fontSize = 10.5.sp)
@@ -610,7 +616,7 @@ private fun MediaHubDetailsDialog(
                     }
                 }
                 if (entry.overview.isNotBlank()) {
-                    Text(entry.overview, color = Color(0xFFD6DCE5), fontSize = 12.5.sp, lineHeight = 18.sp)
+                    Text(entry.overview, color = TextOverviewLight, fontSize = 12.5.sp, lineHeight = 18.sp)
                 }
                 if (matchedLocal != null) {
                     val rawPath = matchedLocal.rawPath

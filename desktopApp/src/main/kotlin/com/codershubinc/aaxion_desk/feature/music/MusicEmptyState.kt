@@ -94,13 +94,13 @@ fun MusicEmptyState(
                 // Primary Add Song Button
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(CornerRadiusPill))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(StreamerGreen, Color(0xFF059669))
+                                listOf(StreamerGreen, AccentEmeraldDark)
                             )
                         )
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(CornerRadiusPill))
                         .pointerHand()
                         .clickable(onClick = onAddTrackFromYouTube)
                         .padding(horizontal = 18.dp, vertical = 11.dp)
@@ -128,9 +128,9 @@ fun MusicEmptyState(
                 // Secondary shortcut to browse drive folder
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(CornerRadiusPill))
                         .background(GlassSurfaceMedium)
-                        .border(0.8.dp, GlassHairline, RoundedCornerShape(12.dp))
+                        .border(0.8.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill))
                         .pointerHand()
                         .clickable(onClick = onNavigateToMusicFolder)
                         .padding(horizontal = 16.dp, vertical = 9.dp)

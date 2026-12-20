@@ -8,48 +8,49 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import java.util.Locale
+import com.codershubinc.aaxion_desk.ui.theme.SyntaxPalette
 
 /**
  * Obsidian Dark Syntax Highlighting Color Palette.
  */
 object CodePalette {
-    val Plain = Color(0xFFE2E8F0)
-    val Keyword = Color(0xFFC792EA)        // Soft Violet / Purple
-    val StringLiteral = Color(0xFFC3E88D)  // Neon Sage / Green
-    val NumberLiteral = Color(0xFFF78C6C)  // Warm Coral / Orange
-    val Comment = Color(0xFF676E95)        // Muted Indigo / Slate
-    val Function = Color(0xFF82AAFF)       // Sky Blue
-    val TypeOrClass = Color(0xFFFFCB6B)    // Amber / Gold
-    val Annotation = Color(0xFFFF5370)     // Neon Rose / Coral
-    val Operator = Color(0xFF89DDFF)       // Light Cyan
-    val Punctuation = Color(0xFF89DDFF)    // Cyan / Slate
-    val PropertyKey = Color(0xFF7FDBCA)    // Teal / Mint
-    val Tag = Color(0xFFFF5370)            // Markup Tag Rose
-    val Attribute = Color(0xFF7FDBCA)      // Markup Attribute Teal
-    val SearchHighlightBg = Color(0x66FFD600) // Vibrant yellow highlight
+    val Plain = SyntaxPalette.Plain
+    val Keyword = SyntaxPalette.Keyword        // Soft Violet / Purple
+    val StringLiteral = SyntaxPalette.StringLiteral  // Neon Sage / Green
+    val NumberLiteral = SyntaxPalette.NumberLiteral  // Warm Coral / Orange
+    val Comment = SyntaxPalette.Comment        // Muted Indigo / Slate
+    val Function = SyntaxPalette.Function       // Sky Blue
+    val TypeOrClass = SyntaxPalette.TypeOrClass    // Amber / Gold
+    val Annotation = SyntaxPalette.Annotation     // Neon Rose / Coral
+    val Operator = SyntaxPalette.Operator       // Light Cyan
+    val Punctuation = SyntaxPalette.Operator    // Cyan / Slate
+    val PropertyKey = SyntaxPalette.PropertyKey    // Teal / Mint
+    val Tag = SyntaxPalette.Annotation            // Markup Tag Rose
+    val Attribute = SyntaxPalette.PropertyKey      // Markup Attribute Teal
+    val SearchHighlightBg = SyntaxPalette.SearchHighlightBg // Vibrant yellow highlight
 }
 
 /**
  * Language classifications for source files.
  */
 enum class SupportedLanguage(val displayName: String, val badgeColor: Color) {
-    TYPESCRIPT("TS", Color(0xFF3178C6)),
-    JAVASCRIPT("JS", Color(0xFFE5A00D)),
-    KOTLIN("KT", Color(0xFF7F52FF)),
-    JAVA("JAVA", Color(0xFFED8B00)),
-    PYTHON("PY", Color(0xFF3776AB)),
-    RUST("RS", Color(0xFFDEA584)),
-    GO("GO", Color(0xFF00ADD8)),
-    CPP("C++", Color(0xFF00599C)),
-    CSHARP("C#", Color(0xFF239120)),
-    HTML("HTML", Color(0xFFE34F26)),
-    CSS("CSS", Color(0xFF1572B6)),
-    JSON("JSON", Color(0xFF4CAF50)),
-    SQL("SQL", Color(0xFFE38C00)),
-    SHELL("SH", Color(0xFF4EAA25)),
-    YAML("YAML", Color(0xFFCB171E)),
-    XML("XML", Color(0xFF005F9E)),
-    GENERIC("CODE", Color(0xFF818CF8));
+    TYPESCRIPT("TS", SyntaxPalette.LangTypeScript),
+    JAVASCRIPT("JS", SyntaxPalette.LangJavaScript),
+    KOTLIN("KT", SyntaxPalette.LangKotlin),
+    JAVA("JAVA", SyntaxPalette.LangJava),
+    PYTHON("PY", SyntaxPalette.LangPython),
+    RUST("RS", SyntaxPalette.LangRust),
+    GO("GO", SyntaxPalette.LangGo),
+    CPP("C++", SyntaxPalette.LangCpp),
+    CSHARP("C#", SyntaxPalette.LangCSharp),
+    HTML("HTML", SyntaxPalette.LangHtml),
+    CSS("CSS", SyntaxPalette.LangCss),
+    JSON("JSON", SyntaxPalette.LangJson),
+    SQL("SQL", SyntaxPalette.LangSql),
+    SHELL("SH", SyntaxPalette.LangShell),
+    YAML("YAML", SyntaxPalette.LangYaml),
+    XML("XML", SyntaxPalette.LangXml),
+    GENERIC("CODE", SyntaxPalette.LangGeneric);
 
     companion object {
         fun fromFile(name: String, ext: String): SupportedLanguage {

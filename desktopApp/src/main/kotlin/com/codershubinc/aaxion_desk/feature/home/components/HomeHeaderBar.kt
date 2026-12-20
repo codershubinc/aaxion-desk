@@ -47,6 +47,7 @@ import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
 import java.util.Locale
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCompact
 
 @Composable
 fun HomeHeaderBar(
@@ -129,9 +130,9 @@ fun HomeHeaderBar(
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(CornerRadiusCompact))
                             .background((if (isLan) AccentEmerald else accentColor).copy(alpha = 0.16f))
-                            .border(0.5.dp, (if (isLan) AccentEmerald else accentColor).copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                            .border(0.5.dp, (if (isLan) AccentEmerald else accentColor).copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusCompact))
                             .padding(horizontal = 6.dp, vertical = 1.5.dp)
                     ) {
                         Text(
@@ -220,7 +221,7 @@ fun SectionHeader(
                 fontFamily = ModernSans,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(CornerRadiusCompact))
                     .pointerHand()
                     .clickable(onClick = onActionClick)
                     .padding(horizontal = 6.dp, vertical = 2.dp)

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.*
+import androidx.compose.foundation.shape.CircleShape
 
 @Composable
 fun FilterChip(
@@ -31,7 +32,7 @@ fun FilterChip(
     modifier: Modifier = Modifier
 ) {
     val accentColor = LocalAccentColor.current
-    val chipShape = RoundedCornerShape(50)
+    val chipShape = CircleShape
     val backgroundBrush = if (isSelected) {
         GlassBrushes.glassSurface(accent = accentColor, isHighlighted = true)
     } else {

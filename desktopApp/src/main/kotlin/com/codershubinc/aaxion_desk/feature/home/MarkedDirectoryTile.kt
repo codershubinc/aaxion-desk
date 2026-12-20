@@ -59,6 +59,7 @@ import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCompact
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -140,9 +141,9 @@ internal fun MarkedDirectoryTile(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(CornerRadiusCompact))
                             .background(tileTint.copy(alpha = 0.14f))
-                            .border(0.5.dp, tileTint.copy(alpha = 0.32f), RoundedCornerShape(6.dp))
+                            .border(0.5.dp, tileTint.copy(alpha = 0.32f), RoundedCornerShape(CornerRadiusCompact))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
@@ -170,9 +171,9 @@ internal fun MarkedDirectoryTile(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(CornerRadiusCompact))
                             .background(statusTint.copy(alpha = 0.12f))
-                            .border(0.5.dp, statusTint.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
+                            .border(0.5.dp, statusTint.copy(alpha = 0.25f), RoundedCornerShape(CornerRadiusCompact))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

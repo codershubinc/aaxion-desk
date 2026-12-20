@@ -57,6 +57,7 @@ import com.codershubinc.aaxion_desk.ui.theme.ModernSans
 import com.codershubinc.aaxion_desk.ui.theme.Surface2
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusBadgeMedium
 
 @Composable
 fun FileListItem(
@@ -132,9 +133,9 @@ fun FileListItem(
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(CornerRadiusBadgeMedium))
                             .background(Surface2)
-                            .border(0.8.dp, GlassHairline, RoundedCornerShape(9.dp))
+                            .border(0.8.dp, GlassHairline, RoundedCornerShape(CornerRadiusBadgeMedium))
                     ) {
                         RemoteImage(
                             url = if (file.extension == "svg") file.buildImageViewUrl(baseUrl, token) else file.buildThumbUrl(baseUrl, token),

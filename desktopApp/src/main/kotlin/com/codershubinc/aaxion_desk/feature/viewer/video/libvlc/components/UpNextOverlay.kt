@@ -27,6 +27,8 @@ import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_desk.ui.theme.ModernSans
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
+import com.codershubinc.aaxion_desk.ui.theme.VideoHudOverlayBg
 
 /**
  * Floating Up Next pill displayed in the video player near episode completion
@@ -41,7 +43,7 @@ fun UpNextOverlay(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(CornerRadiusMedium)
     val badge = nextEpisode.parsed.seasonEpisodeBadge
     val title = nextEpisode.parsed.getFormattedTitle(null)
         .ifBlank { nextEpisode.file.displayName(36) }
@@ -51,7 +53,7 @@ fun UpNextOverlay(
             .widthIn(min = 210.dp, max = 300.dp)
             .clip(cardShape)
             .border(1.dp, accentColor.copy(alpha = 0.55f), cardShape),
-        color = Color(0xEB0E121B),
+        color = VideoHudOverlayBg,
         shadowElevation = 12.dp,
         shape = cardShape
     ) {
@@ -92,7 +94,7 @@ fun UpNextOverlay(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .clip(CircleShape)
                     .background(accentColor)
                     .pointerHand()
                     .clickable(onClick = onPlayNow)

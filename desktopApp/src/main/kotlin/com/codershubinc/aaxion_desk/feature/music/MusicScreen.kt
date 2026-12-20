@@ -1,11 +1,7 @@
 package com.codershubinc.aaxion_desk.feature.music
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -80,10 +76,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.codershubinc.aaxion_desk.core.data.MusicStatsDb
 import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
 import com.codershubinc.aaxion_desk.platform.media.music.MusicPlayerController
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
 import com.codershubinc.aaxion_desk.core.model.MusicTrack
+import com.codershubinc.aaxion_desk.core.network.LiveStatsWsClient
+import com.codershubinc.aaxion_desk.core.network.StatsSyncManager
 import com.codershubinc.aaxion_desk.core.network.buildArtworkUrl
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
 import com.codershubinc.aaxion_desk.ui.components.AaxionBrandArtwork
@@ -130,6 +129,11 @@ internal enum class MusicLibraryFilterMode {
     LOSSLESS
 }
 
+private enum class MusicScreenSubPage {
+    LIBRARY,
+    STATS
+}
+
 @Composable
 fun MusicScreen(
     viewModel: MusicViewModel,
@@ -140,6 +144,10 @@ fun MusicScreen(
     musicState: MusicPlayerState = MusicPlayerState(),
     recentPlaybackManager: RecentPlaybackManager? = null,
     musicController: MusicPlayerController? = null,
+    musicStatsDb: MusicStatsDb? = null,
+    statsSyncManager: StatsSyncManager? = null,
+    liveStatsWsClient: LiveStatsWsClient? = null,
+    onSyncStatsNow: (() -> Unit)? = null,
     onTypingFocusChanged: (Boolean) -> Unit = {},
     onPlayQueue: (tracks: List<MusicTrack>, startIndex: Int, shuffle: Boolean) -> Unit,
     onSelectQueueIndex: (Int) -> Unit = {},
@@ -149,6 +157,7 @@ fun MusicScreen(
     onOpenImmersive: (() -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsState()
+    var activeSubPage by remember { mutableStateOf(MusicScreenSubPage.LIBRARY) }
     var showAddDialog by remember { mutableStateOf(false) }
     var searchFocused by remember { mutableStateOf(false) }
     var viewMode by remember { mutableStateOf(MusicLibraryViewMode.GRID) }
@@ -190,32 +199,61 @@ fun MusicScreen(
         )
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        MusicHeaderActions(
-            trackCount = state.tracks.size,
-            subtitleSummary = summarySubtitle,
-            searchQuery = state.searchQuery,
-            viewMode = viewMode,
-            onSearchQueryChange = { viewModel.setSearchQuery(it) },
-            onViewModeChange = { viewMode = it },
-            onShuffleAll = {
-                if (displayedTracks.isNotEmpty()) {
-                    onPlayQueue(displayedTracks, 0, true)
-                }
-            },
-            onPlayAll = {
-                if (displayedTracks.isNotEmpty()) {
-                    onPlayQueue(displayedTracks, 0, false)
-                }
-            },
-            onRefresh = { viewModel.fetchTracks() },
-            onAddTrack = { showAddDialog = true },
-            onExitMusicMode = onExitMusicMode,
-            onSearchFocusChanged = { searchFocused = it }
-        )
+    Crossfade(
+        targetState = if (musicStatsDb != null) activeSubPage else MusicScreenSubPage.LIBRARY,
+        animationSpec = tween(durationMillis = 200),
+        modifier = Modifier.fillMaxSize()
+    ) { subPage ->
+        if (subPage == MusicScreenSubPage.STATS && musicStatsDb != null) {
+            MusicStatsScreen(
+                musicStatsDb = musicStatsDb,
+                libraryTracks = state.tracks,
+                serverUri = serverUri,
+                token = token,
+                statsSyncManager = statsSyncManager,
+                liveStatsWsClient = liveStatsWsClient,
+                onBackToLibrary = { activeSubPage = MusicScreenSubPage.LIBRARY },
+                onExitMusicMode = onExitMusicMode,
+                onPlayTrack = { track ->
+                    val idx = state.tracks.indexOfFirst { it.id == track.id || it.filePath == track.filePath }
+                    if (idx >= 0) {
+                        onPlayQueue(state.tracks, idx, false)
+                    } else {
+                        onPlayQueue(listOf(track), 0, false)
+                    }
+                },
+                onSyncNow = onSyncStatsNow
+            )
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                MusicHeaderActions(
+                    trackCount = state.tracks.size,
+                    subtitleSummary = summarySubtitle,
+                    searchQuery = state.searchQuery,
+                    viewMode = viewMode,
+                    onSearchQueryChange = { viewModel.setSearchQuery(it) },
+                    onViewModeChange = { viewMode = it },
+                    onShuffleAll = {
+                        if (displayedTracks.isNotEmpty()) {
+                            onPlayQueue(displayedTracks, 0, true)
+                        }
+                    },
+                    onPlayAll = {
+                        if (displayedTracks.isNotEmpty()) {
+                            onPlayQueue(displayedTracks, 0, false)
+                        }
+                    },
+                    onRefresh = { viewModel.fetchTracks() },
+                    onAddTrack = { showAddDialog = true },
+                    onOpenStats = if (musicStatsDb != null) {
+                        { activeSubPage = MusicScreenSubPage.STATS }
+                    } else null,
+                    onExitMusicMode = onExitMusicMode,
+                    onSearchFocusChanged = { searchFocused = it }
+                )
 
         if (state.errorMessage != null) {
             Text(text = state.errorMessage!!, color = AaxionDanger, fontSize = 12.sp)
@@ -391,6 +429,8 @@ fun MusicScreen(
                     }
                 }
             }
+        }
+        }
         }
     }
 
@@ -1170,32 +1210,20 @@ private fun MusicEmptyState(onAddTrackFromYouTube: () -> Unit) {
 
 @Composable
 private fun MusicRowEqualizerIcon(isPlaying: Boolean) {
-    val transition = rememberInfiniteTransition()
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        )
-    )
+    val barFactors = if (isPlaying) listOf(0.45f, 0.95f, 0.65f, 0.85f) else listOf(0.28f, 0.28f, 0.28f, 0.28f)
+    val barTint = if (isPlaying) AccentEmerald else AccentEmerald.copy(alpha = 0.45f)
     Row(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom,
         modifier = Modifier.height(12.dp)
     ) {
-        listOf(0f, 1.3f, 2.5f, 0.8f).forEach { offset ->
-            val factor = if (isPlaying) {
-                0.30f + 0.70f * ((sin((phase + offset).toDouble()).toFloat() + 1f) * 0.5f)
-            } else {
-                0.28f
-            }
+        barFactors.forEach { factor ->
             Box(
                 modifier = Modifier
                     .width(2.2.dp)
                     .height((12.dp * factor).coerceAtLeast(3.dp))
                     .clip(RoundedCornerShape(CornerRadiusSmall))
-                    .background(AccentEmerald)
+                    .background(barTint)
             )
         }
     }

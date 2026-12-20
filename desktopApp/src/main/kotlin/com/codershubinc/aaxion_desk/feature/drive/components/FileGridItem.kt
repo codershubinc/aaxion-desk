@@ -73,6 +73,12 @@ import com.codershubinc.aaxion_desk.ui.theme.StreamerPurple
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
+import com.codershubinc.aaxion_desk.ui.theme.BadgePurpleText
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusChip
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusTiny
+import com.codershubinc.aaxion_desk.ui.theme.FileGridGradEnd
+import com.codershubinc.aaxion_desk.ui.theme.FileGridGradMid
+import com.codershubinc.aaxion_desk.ui.theme.FileGridSurface
 
 @Composable
 fun FileGridItem(
@@ -200,9 +206,9 @@ fun FileGridItem(
                     modifier = Modifier
                         .width(86.dp)
                         .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF0E0E14))
-                        .border(0.75.dp, GlassHairline, RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(CornerRadiusPill))
+                        .background(FileGridSurface)
+                        .border(0.75.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (hasOmdbPoster && !posterLoadFailed) {
@@ -236,7 +242,7 @@ fun FileGridItem(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(4.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(CornerRadiusTiny))
                                 .background(Color.Black.copy(alpha = 0.78f))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
@@ -249,12 +255,12 @@ fun FileGridItem(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(4.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(CornerRadiusTiny))
                                 .background(Color.Black.copy(alpha = 0.88f))
-                                .border(0.6.dp, StreamerPurple.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                                .border(0.6.dp, StreamerPurple.copy(alpha = 0.75f), RoundedCornerShape(CornerRadiusTiny))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
-                            Text(seasonBadge, color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(seasonBadge, color = BadgePurpleText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -268,9 +274,9 @@ fun FileGridItem(
 
                 Box(
                     modifier = tileModifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(CornerRadiusPill))
                         .background(GlassSurfaceLow)
-                        .border(1.dp, AaxionBorder, RoundedCornerShape(12.dp))
+                        .border(1.dp, AaxionBorder, RoundedCornerShape(CornerRadiusPill))
                         .drawBehind {
                             drawCircle(
                                 brush = Brush.radialGradient(
@@ -287,7 +293,7 @@ fun FileGridItem(
                             url = thumbUrl,
                             contentDescription = file.name,
                             svgMaxSizePx = 160,
-                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(11.dp)),
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(CornerRadiusChip)),
                             contentScale = ContentScale.Crop,
                             placeholder = { FileVisualIcon(fileStyle = fileStyle, iconSize = 36.dp) }
                         )
@@ -303,9 +309,9 @@ fun FileGridItem(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(4.dp)
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusTiny))
                                     .background(badgeColor.copy(alpha = 0.22f))
-                                    .border(0.5.dp, badgeColor.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                    .border(0.5.dp, badgeColor.copy(alpha = 0.55f), RoundedCornerShape(CornerRadiusTiny))
                                     .padding(horizontal = 4.dp, vertical = 1.dp)
                             ) {
                                 Text(
@@ -383,9 +389,9 @@ fun FileGridItem(
                 Spacer(modifier = Modifier.height(2.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(CornerRadiusTiny))
                         .background(badgeColor.copy(alpha = 0.18f))
-                        .border(0.5.dp, badgeColor.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                        .border(0.5.dp, badgeColor.copy(alpha = 0.5f), RoundedCornerShape(CornerRadiusTiny))
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 ) {
                     Text(if (isMovie) "MOVIES" else "SERIES", color = badgeColor, fontSize = 8.sp, fontWeight = FontWeight.Bold)
@@ -427,7 +433,7 @@ private fun PosterPlaceholderCover(
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
-                    colors = listOf(tint.copy(alpha = 0.20f), Color(0xFF131520), Color(0xFF0A0C12))
+                    colors = listOf(tint.copy(alpha = 0.20f), FileGridGradMid, FileGridGradEnd)
                 )
             )
             .padding(horizontal = 8.dp, vertical = 10.dp),

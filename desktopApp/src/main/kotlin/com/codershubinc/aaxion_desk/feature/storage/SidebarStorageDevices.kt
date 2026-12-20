@@ -50,6 +50,9 @@ import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
 import java.util.Locale
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusTiny
 
 @Composable
 fun SidebarStorageDevices(
@@ -74,7 +77,7 @@ fun SidebarStorageDevices(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(CornerRadiusTiny))
                     .pointerHand()
                     .clickable(onClick = onStorageHeaderClick)
                     .padding(horizontal = 2.dp, vertical = 2.dp)
@@ -162,7 +165,7 @@ fun StorageVolumeTile(
         else -> baseTint
     }
     val freeBytes = (totalBytes - usedBytes).coerceAtLeast(0L)
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(CornerRadiusPill)
 
     Column(
         modifier = modifier
@@ -182,9 +185,9 @@ fun StorageVolumeTile(
             Box(
                 modifier = Modifier
                     .size(26.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(CornerRadiusSmall))
                     .background(statusTint.copy(alpha = 0.15f))
-                    .border(0.5.dp, statusTint.copy(alpha = 0.35f), RoundedCornerShape(7.dp)),
+                    .border(0.5.dp, statusTint.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusSmall)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(imageVector = icon, contentDescription = title, tint = statusTint, modifier = Modifier.size(14.dp))
@@ -204,7 +207,7 @@ fun StorageVolumeTile(
                     Spacer(modifier = Modifier.width(5.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(CornerRadiusTiny))
                             .background(statusTint.copy(alpha = 0.16f))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {

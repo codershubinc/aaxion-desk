@@ -23,6 +23,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.PlaybackSpeed
 import com.codershubinc.aaxion_desk.ui.components.GlassPillIconButton
 import com.codershubinc.aaxion_desk.ui.theme.*
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSearchPill
 
 /**
  * Modal dialog for selecting video playback rate / speed, styled with Aaxion's glass theme.
@@ -34,7 +36,7 @@ fun PlaybackSpeedDialog(
     onDismiss: () -> Unit,
     accentColor: Color = LocalAccentColor.current
 ) {
-    val dialogShape = RoundedCornerShape(22.dp)
+    val dialogShape = RoundedCornerShape(CornerRadiusSearchPill)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -140,7 +142,7 @@ private fun SpeedChip(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(CornerRadiusPill))
             .background(
                 if (isSelected) accentColor.copy(alpha = 0.20f)
                 else Surface2
@@ -148,7 +150,7 @@ private fun SpeedChip(
             .border(
                 width = if (isSelected) 1.dp else 0.5.dp,
                 brush = GlassBrushes.specularBorder(if (isSelected) accentColor else null),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(CornerRadiusPill)
             )
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp),

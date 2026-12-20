@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.*
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSearchPill
 
 @Composable
 fun SearchBar(
@@ -39,7 +40,7 @@ fun SearchBar(
 ) {
     val accentColor = LocalAccentColor.current
     val focusManager = LocalFocusManager.current
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(CornerRadiusSearchPill)
 
     Row(
         modifier = modifier

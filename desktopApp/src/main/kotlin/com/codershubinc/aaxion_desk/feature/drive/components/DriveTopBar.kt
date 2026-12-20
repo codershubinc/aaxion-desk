@@ -89,6 +89,7 @@ import com.codershubinc.aaxion_desk.ui.theme.TextMuted
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusTiny
 
 @Composable
 fun DriveTopBar(
@@ -332,7 +333,7 @@ fun DriveTopBar(
                                 if (seg.isRoot) {
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(RoundedCornerShape(CornerRadiusTiny))
                                             .background(if (seg.isExternal) StreamerOrange.copy(alpha = 0.2f) else accent.copy(alpha = 0.2f))
                                             .padding(horizontal = 5.dp, vertical = 1.dp)
                                     ) {

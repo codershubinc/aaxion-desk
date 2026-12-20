@@ -108,6 +108,7 @@ import com.codershubinc.aaxion_desk.ui.theme.TextSlateLight
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusChip
 
 @Composable
 fun ModalActionItem(
@@ -182,9 +183,9 @@ fun FileModalHeader(
                 modifier = Modifier
                     .width(48.dp)
                     .height(68.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(CornerRadiusChip))
                     .background(Surface2)
-                    .border(0.8.dp, GlassHairline, RoundedCornerShape(10.dp))
+                    .border(0.8.dp, GlassHairline, RoundedCornerShape(CornerRadiusChip))
             ) {
                 RemoteImage(
                     url = cachedOmdb!!.posterUrl,
@@ -198,9 +199,9 @@ fun FileModalHeader(
             Box(
                 modifier = Modifier
                     .size(46.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(CornerRadiusChip))
                     .background(Surface2)
-                    .border(0.8.dp, GlassHairline, RoundedCornerShape(10.dp))
+                    .border(0.8.dp, GlassHairline, RoundedCornerShape(CornerRadiusChip))
             ) {
                 RemoteImage(
                     url = if (file.extension == "svg") file.buildImageViewUrl(baseUrl, token) else file.buildThumbUrl(baseUrl, token),
@@ -643,7 +644,7 @@ fun ImdbMetadataSubmenu(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(CornerRadiusChip))
                         .background(Color.White.copy(alpha = 0.04f))
                         .pointerHand()
                         .clickable {

@@ -65,6 +65,14 @@ import com.codershubinc.aaxion_desk.ui.theme.StreamerOrange
 import com.codershubinc.aaxion_desk.ui.theme.StreamerPurple
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
+import com.codershubinc.aaxion_desk.ui.theme.BadgePurpleText
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusBadge
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusBar
+import com.codershubinc.aaxion_desk.ui.theme.MediaCardScrimMid
+import com.codershubinc.aaxion_desk.ui.theme.MediaScrimBase
+import com.codershubinc.aaxion_desk.ui.theme.MediaScrimBottom
+import com.codershubinc.aaxion_desk.ui.theme.MediaScrimDeep
+import com.codershubinc.aaxion_desk.ui.theme.MediaScrimOverlay
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -146,8 +154,8 @@ fun RecentMediaGlassCard(
                         .background(
                             Brush.horizontalGradient(
                                 0.0f to Color.Black.copy(alpha = 0.25f),
-                                0.45f to Color(0x90090B11),
-                                1.0f to Color(0xE0080A0F)
+                                0.45f to MediaCardScrimMid,
+                                1.0f to MediaScrimBottom
                             )
                         )
                 )
@@ -155,7 +163,7 @@ fun RecentMediaGlassCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Brush.horizontalGradient(listOf(mediaTint.copy(alpha = 0.20f), Color(0xFF080A0F))))
+                        .background(Brush.horizontalGradient(listOf(mediaTint.copy(alpha = 0.20f), MediaScrimBase)))
                 ) {
                     if (!item.isVideo) {
                         AaxionBrandArtwork(
@@ -170,8 +178,8 @@ fun RecentMediaGlassCard(
                                 .background(
                                     Brush.horizontalGradient(
                                         0.0f to Color.Black.copy(alpha = 0.48f),
-                                        0.55f to Color(0xCC080A0F),
-                                        1.0f to Color(0xEC080A0F)
+                                        0.55f to MediaScrimOverlay,
+                                        1.0f to MediaScrimDeep
                                     )
                                 )
                         )
@@ -188,12 +196,12 @@ fun RecentMediaGlassCard(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .clip(RoundedCornerShape(5.dp))
+                                .clip(RoundedCornerShape(CornerRadiusBadge))
                                 .background(Color.Black.copy(alpha = 0.78f))
-                                .border(0.6.dp, StreamerPurple.copy(alpha = 0.75f), RoundedCornerShape(5.dp))
+                                .border(0.6.dp, StreamerPurple.copy(alpha = 0.75f), RoundedCornerShape(CornerRadiusBadge))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
-                            Text(parsedInfo.seasonEpisodeBadge!!, color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(parsedInfo.seasonEpisodeBadge!!, color = BadgePurpleText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -252,7 +260,7 @@ fun RecentMediaGlassCard(
                                     asset = AaxionBrandIconAsset.MUSIC_LOGO,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(13.dp).clip(RoundedCornerShape(3.dp))
+                                    modifier = Modifier.size(13.dp).clip(RoundedCornerShape(CornerRadiusBar))
                                 )
                             }
                             Text(

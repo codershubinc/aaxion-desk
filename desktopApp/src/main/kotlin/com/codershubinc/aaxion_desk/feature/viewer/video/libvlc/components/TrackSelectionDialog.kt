@@ -30,6 +30,10 @@ import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.SubtitleTrack
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TimeFormatHelper
 import com.codershubinc.aaxion_desk.ui.components.GlassPillIconButton
 import com.codershubinc.aaxion_desk.ui.theme.*
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusChip
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCompact
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
 
 /**
  * Simplified, modern modal dialog for quickly changing audio and subtitle tracks,
@@ -93,7 +97,7 @@ fun TrackSelectionPopupContent(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var isDelayExpanded by remember { mutableStateOf(false) }
-    val popupShape = RoundedCornerShape(16.dp)
+    val popupShape = RoundedCornerShape(CornerRadiusMedium)
 
     Box(
         modifier = modifier
@@ -153,7 +157,7 @@ fun TrackSelectionPopupContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(CornerRadiusChip))
                     .background(Surface2)
                     .padding(3.dp)
             ) {
@@ -274,12 +278,12 @@ private fun TabPill(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(CornerRadiusSmall))
             .background(if (isSelected) accentColor.copy(alpha = 0.18f) else Color.Transparent)
             .border(
                 width = if (isSelected) 0.8.dp else 0.dp,
                 color = if (isSelected) accentColor.copy(alpha = 0.40f) else Color.Transparent,
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(CornerRadiusSmall)
             )
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
@@ -312,7 +316,7 @@ private fun SimplifiedTrackRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(CornerRadiusChip))
             .background(
                 if (isSelected) accentColor.copy(alpha = 0.16f)
                 else Surface2
@@ -320,7 +324,7 @@ private fun SimplifiedTrackRow(
             .border(
                 width = if (isSelected) 1.dp else 0.5.dp,
                 brush = GlassBrushes.specularBorder(if (isSelected) accentColor else null),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(CornerRadiusChip)
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 11.dp),
@@ -360,9 +364,9 @@ private fun DelayExpanderSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(CornerRadiusChip))
             .background(Surface2)
-            .border(0.5.dp, GlassHairline, RoundedCornerShape(10.dp))
+            .border(0.5.dp, GlassHairline, RoundedCornerShape(CornerRadiusChip))
     ) {
         Row(
             modifier = Modifier
@@ -431,12 +435,12 @@ private fun DelayButton(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(CornerRadiusCompact))
             .background(if (accentColor != null) accentColor.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.10f))
             .border(
                 0.5.dp,
                 GlassBrushes.specularBorder(accentColor),
-                RoundedCornerShape(6.dp)
+                RoundedCornerShape(CornerRadiusCompact)
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 7.dp, vertical = 4.dp)

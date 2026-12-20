@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.codershubinc.aaxion_desk.ui.theme.LocalAccentColor
+import androidx.compose.foundation.shape.CircleShape
 
 @Composable
 fun PulseRefreshBar(
@@ -90,7 +91,7 @@ fun PulseRefreshBar(
                     .width(currentWidth)
                     .height(3.dp)
                     .graphicsLayer { alpha = currentAlpha }
-                    .clip(RoundedCornerShape(50))
+                    .clip(CircleShape)
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(

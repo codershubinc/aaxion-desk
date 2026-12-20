@@ -16,6 +16,17 @@ import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.model.IconPackTheme
 import com.codershubinc.aaxion_desk.ui.theme.*
 import java.util.Locale
+import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
+import com.codershubinc.aaxion_desk.ui.theme.AccentAmber
+import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_desk.ui.theme.AccentPrimary
+import com.codershubinc.aaxion_desk.ui.theme.AccentViolet
+import com.codershubinc.aaxion_desk.ui.theme.FilePalette
+import com.codershubinc.aaxion_desk.ui.theme.GenericFileBadgeTint
+import com.codershubinc.aaxion_desk.ui.theme.MediaRatingGold
+import com.codershubinc.aaxion_desk.ui.theme.StageMintAccent
+import com.codershubinc.aaxion_desk.ui.theme.StageSkyTealFallback
+import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 
 // Top-level immutable file extension sets to avoid allocations during list rendering
 private val ARCHIVE_EXTS = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "iso", "xz", "zst", "dmg")
@@ -182,7 +193,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.PlayCircle
                 IconPackTheme.CYBER_NEON -> Icons.Default.SlowMotionVideo
             }
-            val vidTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFFF5252) else StreamerOrange
+            val vidTint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.VideoNeon else StreamerOrange
             FileVisualStyle(
                 icon = vidIcon,
                 tint = vidTint,
@@ -198,7 +209,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.MusicNote
                 IconPackTheme.CYBER_NEON -> Icons.Default.Equalizer
             }
-            val audTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF00E676) else StreamerGreen
+            val audTint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.AudioNeon else StreamerGreen
             FileVisualStyle(
                 icon = audIcon,
                 tint = audTint,
@@ -214,7 +225,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Image
                 IconPackTheme.CYBER_NEON -> Icons.Default.FilterHdr
             }
-            val imgTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFFF4081) else StreamerPink
+            val imgTint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.ImageNeon else StreamerPink
             FileVisualStyle(
                 icon = imgIcon,
                 tint = imgTint,
@@ -231,7 +242,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Android
                 IconPackTheme.CYBER_NEON -> Icons.Default.Android
             }
-            val apkTint = Color(0xFF30D158)
+            val apkTint = FilePalette.ApkGreen
             FileVisualStyle(
                 icon = apkIcon,
                 tint = apkTint,
@@ -248,7 +259,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Archive
                 IconPackTheme.CYBER_NEON -> Icons.Default.Archive
             }
-            val arcTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFFBBF24) else Color(0xFFF59E0B)
+            val arcTint = if (iconPack == IconPackTheme.CYBER_NEON) MediaRatingGold else AccentAmber
             FileVisualStyle(
                 icon = arcIcon,
                 tint = arcTint,
@@ -265,7 +276,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Storage
                 IconPackTheme.CYBER_NEON -> Icons.Default.Storage
             }
-            val dbTint = Color(0xFF06B6D4)
+            val dbTint = FilePalette.Cyan
             FileVisualStyle(
                 icon = dbIcon,
                 tint = dbTint,
@@ -282,7 +293,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.AutoMirrored.Filled.MenuBook
                 IconPackTheme.CYBER_NEON -> Icons.AutoMirrored.Filled.MenuBook
             }
-            val bookTint = Color(0xFFF59E0B)
+            val bookTint = AccentAmber
             FileVisualStyle(
                 icon = bookIcon,
                 tint = bookTint,
@@ -299,7 +310,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.TextFields
                 IconPackTheme.CYBER_NEON -> Icons.Default.TextFields
             }
-            val fontTint = Color(0xFF94A3B8)
+            val fontTint = TextSecondary
             FileVisualStyle(
                 icon = fontIcon,
                 tint = fontTint,
@@ -316,7 +327,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.PictureAsPdf
                 IconPackTheme.CYBER_NEON -> Icons.Default.PictureAsPdf
             }
-            val pdfTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFFF5252) else Color(0xFFEF4444)
+            val pdfTint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.VideoNeon else AaxionDanger
             FileVisualStyle(
                 icon = pdfIcon,
                 tint = pdfTint,
@@ -333,7 +344,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.TableChart
                 IconPackTheme.CYBER_NEON -> Icons.Default.TableChart
             }
-            val sheetTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF00E676) else Color(0xFF10B981)
+            val sheetTint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.AudioNeon else AccentEmerald
             FileVisualStyle(
                 icon = sheetIcon,
                 tint = sheetTint,
@@ -350,7 +361,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Slideshow
                 IconPackTheme.CYBER_NEON -> Icons.Default.Slideshow
             }
-            val pptTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFFF9100) else StreamerOrange
+            val pptTint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.OrangeNeon else StreamerOrange
             FileVisualStyle(
                 icon = pptIcon,
                 tint = pptTint,
@@ -367,7 +378,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Terminal
                 IconPackTheme.CYBER_NEON -> Icons.Default.Terminal
             }
-            val shellTint = Color(0xFF34D399)
+            val shellTint = StageMintAccent
             FileVisualStyle(
                 icon = shellIcon,
                 tint = shellTint,
@@ -384,7 +395,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.AutoMirrored.Filled.ReceiptLong
                 IconPackTheme.CYBER_NEON -> Icons.Default.Terminal
             }
-            val logTint = Color(0xFFF59E0B)
+            val logTint = AccentAmber
             FileVisualStyle(
                 icon = logIcon,
                 tint = logTint,
@@ -401,7 +412,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.BugReport
                 IconPackTheme.CYBER_NEON -> Icons.Default.BugReport
             }
-            val diagTint = Color(0xFFFB7185)
+            val diagTint = FilePalette.Rose
             FileVisualStyle(
                 icon = diagIcon,
                 tint = diagTint,
@@ -418,7 +429,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Code
                 IconPackTheme.CYBER_NEON -> Icons.Default.Terminal
             }
-            val codeTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF00E5FF) else Color(0xFF818CF8)
+            val codeTint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.CyanNeon else FilePalette.IndigoSoft
             val badge = when (ext) {
                 "htm" -> "HTML"
                 else -> if (ext.isNotEmpty()) ext.uppercase().take(4) else lowerName.removePrefix(".").uppercase().take(4)
@@ -441,7 +452,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.AutoMirrored.Filled.Article
                 IconPackTheme.CYBER_NEON -> Icons.AutoMirrored.Filled.Article
             }
-            val mdTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFA78BFA) else Color(0xFF60A5FA)
+            val mdTint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.VioletSoft else FilePalette.BlueSoft
             val devicon = DeviconHelper.getDeviconUrl(file.name, ext)
             FileVisualStyle(
                 icon = mdIcon,
@@ -460,7 +471,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Description
                 IconPackTheme.CYBER_NEON -> Icons.AutoMirrored.Filled.Article
             }
-            val docTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF60A5FA) else Color(0xFF3B82F6)
+            val docTint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.BlueSoft else AccentPrimary
             FileVisualStyle(
                 icon = docIcon,
                 tint = docTint,
@@ -477,7 +488,7 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.AutoMirrored.Filled.Article
                 IconPackTheme.CYBER_NEON -> Icons.AutoMirrored.Filled.Article
             }
-            val txtTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFA78BFA) else Color(0xFF94A3B8)
+            val txtTint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.VioletSoft else TextSecondary
             val badge = if (ext.isNotEmpty()) ext.uppercase().take(4) else lowerName.uppercase().take(4)
             FileVisualStyle(
                 icon = txtIcon,
@@ -495,12 +506,12 @@ fun computeFileStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.AutoMirrored.Filled.InsertDriveFile
                 IconPackTheme.CYBER_NEON -> Icons.Default.DataObject
             }
-            val genericTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF00F0FF) else TextSecondary
+            val genericTint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.CyanBright else TextSecondary
             val extBadge = ext.uppercase().take(4).ifEmpty { "FILE" }
             FileVisualStyle(
                 icon = genericIcon,
                 tint = genericTint,
-                containerBrush = brushForTint(Color(0xFF22222E)),
+                containerBrush = brushForTint(GenericFileBadgeTint),
                 badgeText = extBadge
             )
         }
@@ -526,7 +537,7 @@ private fun resolveDirectoryStyle(
     val rawName = file.name.trim()
     val cleanName = rawName.lowercase(Locale.ROOT)
     val genericFolderIcon = iconPack.previewFolderIcon()
-    val defaultFolderTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF38BDF8) else accentColor
+    val defaultFolderTint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.SkyBlue else accentColor
 
     // 1. Scene releases, episodic seasons, media encodes, or domain-tagged directories
     // must always display as standard folders rather than special category directories.
@@ -569,7 +580,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Dns
                 IconPackTheme.CYBER_NEON -> Icons.Default.Dns
             }
-            Triple(baseFolderIcon, emblem, Color(0xFF0EA5E9))
+            Triple(baseFolderIcon, emblem, StageSkyTealFallback)
         }
 
         // Backups and archive snapshots
@@ -580,7 +591,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Restore
                 IconPackTheme.CYBER_NEON -> Icons.Default.Restore
             }
-            Triple(baseFolderIcon, emblem, Color(0xFFF59E0B))
+            Triple(baseFolderIcon, emblem, AccentAmber)
         }
 
         // Downloads
@@ -591,7 +602,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Download
                 IconPackTheme.CYBER_NEON -> Icons.Default.Download
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF00E5FF) else Color(0xFF06B6D4)
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.CyanNeon else FilePalette.Cyan
             Triple(baseFolderIcon, emblem, tint)
         }
 
@@ -603,7 +614,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Tv
                 IconPackTheme.CYBER_NEON -> Icons.Default.LiveTv
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFD946EF) else Color(0xFFA855F7)
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.MagentaNeon else FilePalette.PurpleVivid
             Triple(baseFolderIcon, emblem, tint)
         }
 
@@ -615,7 +626,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Movie
                 IconPackTheme.CYBER_NEON -> Icons.Default.SlowMotionVideo
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFFF5252) else StreamerOrange
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.VideoNeon else StreamerOrange
             Triple(baseFolderIcon, emblem, tint)
         }
 
@@ -638,7 +649,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.MusicNote
                 IconPackTheme.CYBER_NEON -> Icons.Default.Equalizer
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF00E676) else StreamerGreen
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.AudioNeon else StreamerGreen
             Triple(baseFolderIcon, emblem, tint)
         }
 
@@ -661,7 +672,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Image
                 IconPackTheme.CYBER_NEON -> Icons.Default.FilterHdr
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFFF4081) else StreamerPink
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.ImageNeon else StreamerPink
             Triple(baseFolderIcon, emblem, tint)
         }
 
@@ -673,7 +684,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Description
                 IconPackTheme.CYBER_NEON -> Icons.AutoMirrored.Filled.Article
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF60A5FA) else Color(0xFF3B82F6)
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.BlueSoft else AccentPrimary
             Triple(baseFolderIcon, emblem, tint)
         }
 
@@ -685,7 +696,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.FontDownload
                 IconPackTheme.CYBER_NEON -> Icons.Default.FontDownload
             }
-            Triple(baseFolderIcon, emblem, Color(0xFF94A3B8))
+            Triple(baseFolderIcon, emblem, TextSecondary)
         }
 
         // Desktop workspace directory
@@ -696,7 +707,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.DesktopWindows
                 IconPackTheme.CYBER_NEON -> Icons.Default.Computer
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFC084FC) else Color(0xFF8B5CF6)
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.PurpleSoft else AccentViolet
             Triple(baseFolderIcon, emblem, tint)
         }
 
@@ -708,7 +719,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Android
                 IconPackTheme.CYBER_NEON -> Icons.Default.Android
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF4ADE80) else Color(0xFF22C55E)
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.GreenBright else FilePalette.GreenStandard
             Triple(baseFolderIcon, emblem, tint)
         }
 
@@ -720,7 +731,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.DeveloperBoard
                 IconPackTheme.CYBER_NEON -> Icons.Default.Memory
             }
-            Triple(baseFolderIcon, emblem, Color(0xFF00979D))
+            Triple(baseFolderIcon, emblem, FilePalette.TealArduino)
         }
 
         // Repositories and source projects
@@ -731,7 +742,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Code
                 IconPackTheme.CYBER_NEON -> Icons.Default.Terminal
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFA78BFA) else Color(0xFF818CF8)
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.VioletSoft else FilePalette.IndigoSoft
             Triple(baseFolderIcon, emblem, tint)
         }
 
@@ -743,7 +754,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.LocalLibrary
                 IconPackTheme.CYBER_NEON -> Icons.Default.CollectionsBookmark
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFFDE047) else Color(0xFFEAB308)
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.YellowBright else FilePalette.YellowStandard
             Triple(baseFolderIcon, emblem, tint)
         }
 
@@ -755,7 +766,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.FolderShared
                 IconPackTheme.CYBER_NEON -> Icons.Default.FolderShared
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF38BDF8) else Color(0xFF0EA5E9)
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.SkyBlue else StageSkyTealFallback
             Triple(sharedFolderIcon, null, tint)
         }
 
@@ -767,7 +778,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.ContentPaste
                 IconPackTheme.CYBER_NEON -> Icons.Default.ContentCopy
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFFBBF24) else Color(0xFFF59E0B)
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) MediaRatingGold else AccentAmber
             Triple(baseFolderIcon, emblem, tint)
         }
 
@@ -779,7 +790,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Apps
                 IconPackTheme.CYBER_NEON -> Icons.Default.Widgets
             }
-            val tint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFFF43F5E) else Color(0xFFE11D48)
+            val tint = if (iconPack == IconPackTheme.CYBER_NEON) FilePalette.RoseVivid else FilePalette.RoseDark
             Triple(baseFolderIcon, emblem, tint)
         }
 
@@ -791,7 +802,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.DataObject
                 IconPackTheme.CYBER_NEON -> Icons.Default.DataObject
             }
-            Triple(baseFolderIcon, emblem, Color(0xFF00ADD8))
+            Triple(baseFolderIcon, emblem, FilePalette.CyanGo)
         }
 
         // Output artifacts and builds
@@ -802,7 +813,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Build
                 IconPackTheme.CYBER_NEON -> Icons.Default.Handyman
             }
-            Triple(baseFolderIcon, emblem, Color(0xFF94A3B8))
+            Triple(baseFolderIcon, emblem, TextSecondary)
         }
 
         // Ephemeral buffers and cached files
@@ -813,7 +824,7 @@ private fun resolveDirectoryStyle(
                 IconPackTheme.SYSTEM_FILLED -> Icons.Filled.FolderZip
                 IconPackTheme.CYBER_NEON -> Icons.Default.FolderZip
             }
-            Triple(zipFolderIcon, null, Color(0xFFFB923C))
+            Triple(zipFolderIcon, null, FilePalette.OrangeSoft)
         }
 
         // Generic Folder

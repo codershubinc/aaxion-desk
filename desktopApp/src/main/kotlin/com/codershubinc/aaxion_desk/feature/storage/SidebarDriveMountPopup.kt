@@ -67,6 +67,7 @@ import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
 import java.util.Locale
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusTiny
 
 data class DrivePopupEntry(
     val title: String,
@@ -293,7 +294,7 @@ private fun DrivePopupRow(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(CornerRadiusTiny))
                         .background(tint.copy(alpha = 0.16f))
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 ) {
