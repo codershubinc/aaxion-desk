@@ -40,6 +40,7 @@ data class DesktopPreferences(
     @SerializedName("preferred_subtitle_raw_name") val preferredSubtitleRawName: String? = null,
     @SerializedName("subtitles_enabled") val subtitlesEnabled: Boolean? = null,
     @SerializedName("track_prefs_updated_at_ms") val trackPrefsUpdatedAtMs: Long = 0L,
+    @SerializedName("track_prefs_dirty") val trackPrefsDirty: Boolean = false,
     @SerializedName("stats_device_id") val statsDeviceId: String = ""
 ) {
     val accentTheme: AccentTheme
@@ -158,7 +159,8 @@ class PreferencesStore(
             it.copy(
                 preferredAudioLang = cleanLang,
                 preferredAudioRawName = cleanRaw,
-                trackPrefsUpdatedAtMs = System.currentTimeMillis()
+                trackPrefsUpdatedAtMs = System.currentTimeMillis(),
+                trackPrefsDirty = true
             )
         }
     }
@@ -171,7 +173,8 @@ class PreferencesStore(
                 subtitlesEnabled = true,
                 preferredSubtitleLang = cleanLang,
                 preferredSubtitleRawName = cleanRaw,
-                trackPrefsUpdatedAtMs = System.currentTimeMillis()
+                trackPrefsUpdatedAtMs = System.currentTimeMillis(),
+                trackPrefsDirty = true
             )
         }
     }
@@ -180,7 +183,8 @@ class PreferencesStore(
         update {
             it.copy(
                 subtitlesEnabled = enabled,
-                trackPrefsUpdatedAtMs = System.currentTimeMillis()
+                trackPrefsUpdatedAtMs = System.currentTimeMillis(),
+                trackPrefsDirty = true
             )
         }
     }
@@ -193,8 +197,19 @@ class PreferencesStore(
                 preferredSubtitleLang = null,
                 preferredSubtitleRawName = null,
                 subtitlesEnabled = null,
-                trackPrefsUpdatedAtMs = System.currentTimeMillis()
+                trackPrefsUpdatedAtMs = System.currentTimeMillis(),
+                trackPrefsDirty = true
             )
+        }
+    }
+
+    fun markTrackPrefsSynced(syncedAtMs: Long) {
+        synchronized(lock) {
+            val existing = _preferences.value
+            if (!existing.trackPrefsDirty || existing.trackPrefsUpdatedAtMs > syncedAtMs) return
+            val updated = existing.copy(trackPrefsDirty = false)
+            writeToDisk(updated)
+            _preferences.value = updated
         }
     }
 
@@ -212,7 +227,8 @@ class PreferencesStore(
                 preferredAudioLang = preferredAudioLang?.trim()?.takeIf { it.isNotBlank() } ?: existing.preferredAudioLang,
                 preferredSubtitleLang = preferredSubtitleLang?.trim()?.takeIf { it.isNotBlank() } ?: existing.preferredSubtitleLang,
                 subtitlesEnabled = subtitlesEnabled ?: existing.subtitlesEnabled,
-                trackPrefsUpdatedAtMs = updatedAtMs
+                trackPrefsUpdatedAtMs = updatedAtMs,
+                trackPrefsDirty = false
             )
             writeToDisk(updated)
             _preferences.value = updated

@@ -17,6 +17,7 @@ import com.codershubinc.aaxion_desk.core.media.mediasession.MediaSessionCallback
 import com.codershubinc.aaxion_desk.core.media.mediasession.MediaSessionMetadata
 import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.network.Fetcher
+import com.codershubinc.aaxion_desk.core.network.LiveStatsWsClient
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
 import com.codershubinc.aaxion_desk.core.network.StatsSyncManager
 import com.codershubinc.aaxion_desk.core.network.buildStreamUrl
@@ -54,6 +55,7 @@ class VideoPlayerController(
     private val mediaSessionManager: DesktopMediaSessionManager? = null,
     private val preferencesStore: PreferencesStore? = null,
     private val statsSyncManager: StatsSyncManager? = null,
+    private val liveStatsWsClient: LiveStatsWsClient? = null,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 ) {
     companion object {
@@ -775,12 +777,20 @@ class VideoPlayerController(
     }
 
     private fun triggerPlaybackSync(force: Boolean) {
-        val sync = statsSyncManager ?: return
+        val sync = statsSyncManager
+        val ws = liveStatsWsClient
+        if (sync == null && ws == null) return
         val now = System.currentTimeMillis()
         if (!force && (now - lastPlaybackSyncAtMs) < 15_000L) return
         lastPlaybackSyncAtMs = now
-        scope.launch(Dispatchers.IO) {
-            sync.syncPlaybackProgress()
+        val rawPath = currentFile?.rawPath ?: return
+        videoDb.get(rawPath)?.let { meta ->
+            ws?.sendPlaybackProgress(meta)
+        }
+        if (sync != null) {
+            scope.launch(Dispatchers.IO) {
+                sync.syncPlaybackProgress()
+            }
         }
     }
 

@@ -42,11 +42,13 @@ class Fetcher private constructor() {
  * Selective HTTP logging interceptor that logs full bodies for JSON API requests/responses,
  * but omits file binary bodies for uploads, chunk streaming, and file downloads.
  */
-class SelectiveHttpLoggingInterceptor : Interceptor {
-    private val bodyLogger = HttpLoggingInterceptor().apply {
+class SelectiveHttpLoggingInterceptor(
+    logger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT
+) : Interceptor {
+    private val bodyLogger = HttpLoggingInterceptor(logger).apply {
         level = HttpLoggingInterceptor.Level.BODY
     }
-    private val headersLogger = HttpLoggingInterceptor().apply {
+    private val headersLogger = HttpLoggingInterceptor(logger).apply {
         level = HttpLoggingInterceptor.Level.HEADERS
     }
 
@@ -56,14 +58,19 @@ class SelectiveHttpLoggingInterceptor : Interceptor {
         val contentType = request.body?.contentType()?.toString()?.lowercase() ?: ""
 
         val isFileUpload = path.contains("/upload") ||
-                path.contains("/chunk") ||
-                contentType.contains("multipart") ||
-                contentType.contains("octet-stream")
+            path.contains("/chunk") ||
+            path.contains("/artwork") ||
+            path.contains("/restore") ||
+            path.contains("/import/synker") ||
+            contentType.contains("multipart") ||
+            contentType.contains("octet-stream") ||
+            contentType.startsWith("image/")
 
         val isBinaryDownload = path.contains("/download") ||
-                path.contains("/stream") ||
-                path.contains("/thumb") ||
-                path.contains("/images/")
+            path.contains("/stream") ||
+            path.contains("/thumb") ||
+            path.contains("/images/") ||
+            path.contains("/backup")
 
         val logger = if (isFileUpload || isBinaryDownload) {
             headersLogger

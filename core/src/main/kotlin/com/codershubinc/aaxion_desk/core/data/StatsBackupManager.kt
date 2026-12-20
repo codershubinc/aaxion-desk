@@ -70,7 +70,7 @@ class StatsBackupManager(
     private val todayProvider: () -> LocalDate = { LocalDate.now(ZoneId.systemDefault()) },
     private val nowMsProvider: () -> Long = { System.currentTimeMillis() }
 ) {
-    private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
+    private val gson: Gson = GsonBuilder().create()
 
     fun buildPayload(): StatsBackupPayload {
         val prefs = preferencesStore.current
