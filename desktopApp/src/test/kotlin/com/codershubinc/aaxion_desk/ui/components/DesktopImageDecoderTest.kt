@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_desk.ui.components
 
 import androidx.compose.ui.graphics.ImageBitmap
+import com.codershubinc.aaxion_desk.core.media.mediasession.SquareArtworkEncoder
 import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -78,5 +79,31 @@ class DesktopImageDecoderTest {
         }
         assertTrue("Cache exceeded 40 MiB cap: ${ImageBitmapMemoryCache.currentBytes()}", ImageBitmapMemoryCache.currentBytes() <= 40L * 1024L * 1024L)
         assertTrue("Expected eviction below 18 large entries, got ${ImageBitmapMemoryCache.currentSize()}", ImageBitmapMemoryCache.currentSize() <= 10)
+    }
+
+    @Test
+    fun skiaArtworkFallbackCenterCropsWideSvgToFull512Square() {
+        val wideSvg = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+                <rect width="1280" height="720" fill="#DC2626"/>
+                <rect x="280" y="0" width="720" height="720" fill="#10B981"/>
+            </svg>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val jpegBytes = SquareArtworkEncoder.encodeSquareJpegFromBytes(
+            bytes = wideSvg,
+            contentType = "image/svg+xml",
+            url = "http://127.0.0.1:8080/art.svg",
+            maxSidePx = 512,
+            fallbackDecoder = { bytes, ct, url, maxSide ->
+                decodeSquareArtworkFallbackWithSkia(bytes, ct, url, maxSide)
+            }
+        )
+
+        assertNotNull(jpegBytes)
+        val decoded = ImageIO.read(jpegBytes!!.inputStream())
+        assertEquals(512, decoded.width)
+        assertEquals(512, decoded.height)
     }
 }

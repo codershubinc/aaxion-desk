@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.codershubinc.aaxion_desk.core.data.DesktopAppPaths
@@ -26,10 +27,12 @@ import org.jetbrains.skia.SamplingMode
 import org.jetbrains.skia.Surface as SkiaSurface
 import org.jetbrains.skia.svg.SVGDOM
 import org.jetbrains.skia.svg.SVGLengthContext
+import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal object DesktopImageDecoder {
@@ -141,6 +144,89 @@ internal object DesktopImageDecoder {
             }
         }.getOrNull()
     }
+}
+
+/**
+ * Skia-backed fallback decoder for WebP and SVG artwork that [javax.imageio.ImageIO] cannot decode
+ * directly. Center-crops to a square *before* scaling to [targetSquareMaxPx] so wide/tall images
+ * preserve full crop resolution (e.g., 1280x720 -> 512x512).
+ */
+internal fun decodeSquareArtworkFallbackWithSkia(
+    bytes: ByteArray,
+    contentType: String = "",
+    url: String = "",
+    targetSquareMaxPx: Int = 512
+): BufferedImage? {
+    if (bytes.isEmpty()) return null
+    val boundedMax = targetSquareMaxPx.coerceIn(32, 2048)
+    if (DesktopImageDecoder.looksLikeSvg(bytes, url, contentType)) {
+        return runCatching {
+            val data = SkiaData.makeFromBytes(bytes)
+            val dom = SVGDOM(data)
+            var surface: SkiaSurface? = null
+            var snapshot: SkiaImage? = null
+            try {
+                val root = dom.root
+                val intrinsic = root?.getIntrinsicSize(SVGLengthContext(boundedMax.toFloat(), boundedMax.toFloat()))
+                val viewBox = root?.viewBox
+                val rawW = when {
+                    intrinsic != null && intrinsic.x > 0f && intrinsic.y > 0f -> intrinsic.x
+                    viewBox != null && viewBox.width > 0f && viewBox.height > 0f -> viewBox.width
+                    else -> boundedMax.toFloat()
+                }
+                val rawH = when {
+                    intrinsic != null && intrinsic.x > 0f && intrinsic.y > 0f -> intrinsic.y
+                    viewBox != null && viewBox.width > 0f && viewBox.height > 0f -> viewBox.height
+                    else -> boundedMax.toFloat()
+                }
+                val minRaw = minOf(rawW, rawH).coerceAtLeast(1f)
+                val maxRaw = maxOf(rawW, rawH).coerceAtLeast(1f)
+                val desiredScale = (boundedMax.toFloat() / minRaw).coerceAtMost(2048f / maxRaw)
+                val renderW = (rawW * desiredScale).roundToInt().coerceIn(1, 2048)
+                val renderH = (rawH * desiredScale).roundToInt().coerceIn(1, 2048)
+                dom.setContainerSize(renderW.toFloat(), renderH.toFloat())
+                surface = SkiaSurface.makeRasterN32Premul(renderW, renderH)
+                dom.render(surface.canvas)
+                snapshot = surface.makeImageSnapshot()
+                snapshot.toComposeImageBitmap().toAwtImage()
+            } finally {
+                snapshot?.close()
+                surface?.close()
+                dom.close()
+                data.close()
+            }
+        }.getOrNull()
+    }
+
+    return runCatching {
+        val decoded = SkiaImage.makeFromEncoded(bytes)
+        var surface: SkiaSurface? = null
+        var snapshot: SkiaImage? = null
+        try {
+            val srcW = decoded.width
+            val srcH = decoded.height
+            if (srcW <= 0 || srcH <= 0) return@runCatching null
+            val cropSide = min(srcW, srcH)
+            val cropX = ((srcW - cropSide) / 2f)
+            val cropY = ((srcH - cropSide) / 2f)
+            val targetSide = min(cropSide, boundedMax)
+            surface = SkiaSurface.makeRasterN32Premul(targetSide, targetSide)
+            surface.canvas.drawImageRect(
+                decoded,
+                SkiaRect.makeXYWH(cropX, cropY, cropSide.toFloat(), cropSide.toFloat()),
+                SkiaRect.makeWH(targetSide.toFloat(), targetSide.toFloat()),
+                SamplingMode.MITCHELL,
+                null,
+                true
+            )
+            snapshot = surface.makeImageSnapshot()
+            snapshot.toComposeImageBitmap().toAwtImage()
+        } finally {
+            snapshot?.close()
+            surface?.close()
+            decoded.close()
+        }
+    }.getOrNull()
 }
 
 internal object ImageBitmapMemoryCache {

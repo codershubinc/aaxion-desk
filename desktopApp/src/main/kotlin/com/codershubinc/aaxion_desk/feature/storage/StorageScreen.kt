@@ -26,10 +26,13 @@ import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
-import com.codershubinc.aaxion_desk.ui.components.ActionSectionCard
+import com.codershubinc.aaxion_desk.ui.components.GlassButton
+import com.codershubinc.aaxion_desk.ui.components.GlassCard
 import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
+import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
 import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_desk.ui.theme.ModernSans
 import com.codershubinc.aaxion_desk.ui.theme.MonoMedium
@@ -37,6 +40,16 @@ import com.codershubinc.aaxion_desk.ui.theme.StreamerOrange
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
+
+private object StorageSpacing {
+    val sectionGap = 16.dp
+    val gridGap = 12.dp
+    val compactGap = 8.dp
+    val cardPadding = 16.dp
+    val summaryPaddingH = 18.dp
+    val summaryPaddingV = 14.dp
+    val loadingPadding = 40.dp
+}
 
 @Composable
 fun StorageScreen(
@@ -51,7 +64,7 @@ fun StorageScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(StorageSpacing.sectionGap)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -73,25 +86,50 @@ fun StorageScreen(
                 )
             }
             GlassTonalButton(
-                text = "Refresh",
+                text = if (isLoading) "Refreshing..." else "Refresh",
                 icon = Icons.Default.Refresh,
+                accentColor = accent,
+                isPrimary = isLoading,
                 tooltip = "Refresh storage volumes",
-                onClick = onRefresh
+                onClick = { if (!isLoading) onRefresh() }
             )
         }
 
         if (isLoading && storageInfo == null) {
-            Box(modifier = Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(StorageSpacing.loadingPadding),
+                contentAlignment = Alignment.Center
+            ) {
                 CircularProgressIndicator(color = accent)
             }
         } else if (storageInfo == null) {
-            ActionSectionCard {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Storage metrics unavailable", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Unable to fetch ${ApiEndpoints.SYSTEM.STORAGE} from the server.",
-                        color = TextSecondary,
-                        fontSize = 12.5.sp
+            GlassCard(
+                accent = AaxionDanger,
+                cornerRadius = CornerRadiusMedium,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(StorageSpacing.cardPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(StorageSpacing.compactGap)
+                    ) {
+                        Text("Storage metrics unavailable", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Unable to fetch ${ApiEndpoints.SYSTEM.STORAGE} from the server.",
+                            color = TextSecondary,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                    GlassButton(
+                        text = "Retry",
+                        icon = Icons.Default.Refresh,
+                        isPrimary = true,
+                        accentColor = accent,
+                        onClick = onRefresh
                     )
                 }
             }
@@ -108,9 +146,17 @@ fun StorageScreen(
             }
 
             // Desktop Capacity Summary Strip
-            ActionSectionCard {
+            GlassCard(
+                accent = accent,
+                isHighlighted = true,
+                cornerRadius = CornerRadiusMedium,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(
+                        horizontal = StorageSpacing.summaryPaddingH,
+                        vertical = StorageSpacing.summaryPaddingV
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -170,7 +216,7 @@ fun StorageScreen(
             allTiles.chunked(2).forEach { pair ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(StorageSpacing.gridGap)
                 ) {
                     pair.forEach { spec ->
                         StorageVolumeTile(
@@ -193,8 +239,11 @@ fun StorageScreen(
             }
 
             if (extList.isEmpty()) {
-                ActionSectionCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                GlassCard(
+                    cornerRadius = CornerRadiusMedium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(StorageSpacing.cardPadding)) {
                         Text("No external USB/storage drives mounted", color = TextSecondary, fontSize = 13.sp)
                     }
                 }

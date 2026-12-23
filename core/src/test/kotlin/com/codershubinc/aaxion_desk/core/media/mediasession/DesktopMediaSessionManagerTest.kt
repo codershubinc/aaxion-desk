@@ -11,10 +11,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.awt.Color
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Paths
+import javax.imageio.ImageIO
 
 class DesktopMediaSessionManagerTest {
 
@@ -170,5 +175,99 @@ class DesktopMediaSessionManagerTest {
         val path = LinuxMprisMediaSessionBackend.toSafeTrackObjectPath("/run/media/swap/Movies/Some File (2025) [4K].mkv")
         assertTrue(path.path.startsWith("/org/aaxion_desk/track/"))
         assertTrue(path.path.matches(Regex("^/[A-Za-z0-9_/]+$")))
+    }
+
+    @Test
+    fun cropsWidescreenArtworkTo512SquareJpegAndReusesExactSameBytesForMediaSessionAndStats() = runBlocking {
+        // 1280x720 artwork: red/blue 16:9 side wings with pure emerald square in the 720x720 center
+        val src = BufferedImage(1280, 720, BufferedImage.TYPE_INT_RGB).apply {
+            val g = createGraphics()
+            g.color = Color(0xDC, 0x26, 0x26) // left/right letterbox wing
+            g.fillRect(0, 0, 1280, 720)
+            g.color = Color(0x10, 0xB9, 0x81) // center 720x720 crop region
+            g.fillRect(280, 0, 720, 720)
+            g.dispose()
+        }
+        val widePng = ByteArrayOutputStream().apply { ImageIO.write(src, "png", this) }.toByteArray()
+
+        // 400x300 smaller image: center crop is 300x300 and should not be upscaled to 512
+        val smallSrc = BufferedImage(400, 300, BufferedImage.TYPE_INT_RGB).apply {
+            val g = createGraphics()
+            g.color = Color(0x3B, 0x82, 0xF6)
+            g.fillRect(0, 0, 400, 300)
+            g.dispose()
+        }
+        val smallPng = ByteArrayOutputStream().apply { ImageIO.write(smallSrc, "png", this) }.toByteArray()
+
+        var fetchCount = 0
+        val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).also { srv ->
+            srv.createContext("/wide.png") { exchange ->
+                fetchCount++
+                exchange.responseHeaders.add("Content-Type", "image/png")
+                exchange.sendResponseHeaders(200, widePng.size.toLong())
+                exchange.responseBody.use { it.write(widePng) }
+            }
+            srv.createContext("/small.png") { exchange ->
+                exchange.responseHeaders.add("Content-Type", "image/png")
+                exchange.sendResponseHeaders(200, smallPng.size.toLong())
+                exchange.responseBody.use { it.write(smallPng) }
+            }
+            srv.start()
+        }
+        server = httpServer
+        val wideUrl = "http://127.0.0.1:${httpServer.address.port}/wide.png"
+        val smallUrl = "http://127.0.0.1:${httpServer.address.port}/small.png"
+
+        val artDir = tempFolder.newFolder("cropped-art").toPath()
+        val artCache = MediaArtworkCache(artDir)
+        val manager = DesktopMediaSessionManager(
+            artworkCache = artCache,
+            enableOsSession = false
+        )
+
+        manager.update(
+            MediaSessionMetadata(
+                title = "Wide Cover Track",
+                subtitle = "Artist",
+                album = "Album",
+                durationMs = 180_000L,
+                positionMs = 0L,
+                artworkUrl = wideUrl,
+                isPlaying = true,
+                trackId = "/Music/wide.mp3"
+            )
+        )
+
+        repeat(30) {
+            if (artCache.getCachedFileUri(wideUrl) != null) return@repeat
+            delay(40)
+        }
+        val cachedUri = artCache.getCachedFileUri(wideUrl)
+        assertNotNull(cachedUri)
+        assertTrue("Expected cropped JPEG file URI, got $cachedUri", cachedUri!!.endsWith(".jpg"))
+
+        val fileBytes = Files.readAllBytes(Paths.get(URI(cachedUri)))
+        val statsBytes = artCache.getOrFetchCroppedJpegBytes(wideUrl)
+        assertNotNull(statsBytes)
+        assertEquals(fileBytes.toList(), statsBytes!!.toList())
+        assertEquals("Should only download artwork once across MediaSession and stats", 1, fetchCount)
+
+        val decoded = ImageIO.read(ByteArrayInputStream(fileBytes))
+        assertNotNull(decoded)
+        assertEquals(512, decoded.width)
+        assertEquals(512, decoded.height)
+
+        // Edges of the 512x512 crop must be green from center 720x720, not red 16:9 side wings
+        val edgeColor = Color(decoded.getRGB(4, 256))
+        assertTrue("Expected green > red in cropped center art, got $edgeColor", edgeColor.green > edgeColor.red + 50)
+
+        // Smaller source keeps 300x300 crop without upscaling
+        val smallUri = artCache.getOrFetchFileUri(smallUrl)
+        assertNotNull(smallUri)
+        val smallDecoded = ImageIO.read(Files.newInputStream(Paths.get(URI(smallUri!!))))
+        assertEquals(300, smallDecoded.width)
+        assertEquals(300, smallDecoded.height)
+
+        manager.release()
     }
 }

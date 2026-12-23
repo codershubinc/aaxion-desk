@@ -144,4 +144,15 @@ class MediaHubViewModel(
     fun setQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
     }
+
+    fun clearFilters() {
+        _uiState.update {
+            it.copy(
+                selectedFilter = MediaHubFilter.ALL,
+                selectedStatus = null,
+                selectedGenre = null,
+                searchQuery = ""
+            )
+        }
+    }
 }

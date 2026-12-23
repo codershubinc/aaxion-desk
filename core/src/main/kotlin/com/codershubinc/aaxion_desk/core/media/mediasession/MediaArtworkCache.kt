@@ -4,20 +4,28 @@ import com.codershubinc.aaxion_desk.core.data.DesktopAppPaths
 import com.codershubinc.aaxion_desk.core.network.AuthInterceptor
 import com.codershubinc.aaxion_desk.core.network.HttpClientFactory
 import okhttp3.Request
+import java.awt.image.BufferedImage
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Downloads and persists artwork (posters / album covers) to local `file://` URIs so desktop
- * MPRIS2 widgets (KDE Plasma, GNOME Shell, Waybar, playerctl) can display artwork without auth headers.
+ * Downloads, center-crops to a square JPEG (up to [maxSquareSidePx]x[maxSquareSidePx]), and
+ * persists artwork to local `file://` URIs so OS MediaSession / MPRIS2 notifications and
+ * stats artwork sync share the exact same cropped artwork without auth headers or redundant fetches.
  */
 class MediaArtworkCache(
-    private val cacheDir: Path = DesktopAppPaths.cacheDir.resolve("media-session-art")
+    private val cacheDir: Path = DesktopAppPaths.cacheDir.resolve("media-session-art"),
+    private val maxSquareSidePx: Int = SquareArtworkEncoder.MAX_SIZE_PX,
+    private val jpegQuality: Float = SquareArtworkEncoder.JPEG_QUALITY,
+    private val rawBytesLookup: ((url: String) -> ByteArray?)? = null,
+    private val fallbackImageDecoder: ((bytes: ByteArray, contentType: String, url: String, maxSidePx: Int) -> BufferedImage?)? = null
 ) {
     private val memoryCache = ConcurrentHashMap<String, String>()
+    private val inFlightFetches = ConcurrentHashMap<String, CompletableFuture<String?>>()
 
     fun getCachedFileUri(url: String): String? {
         val clean = url.trim()
@@ -25,10 +33,17 @@ class MediaArtworkCache(
         if (clean.startsWith("file://", ignoreCase = true)) return clean
         memoryCache[clean]?.let { return it }
 
+        val croppedFile = resolveCroppedFile(clean)
+        if (Files.exists(croppedFile) && runCatching { Files.size(croppedFile) > 0L }.getOrDefault(false)) {
+            val uri = croppedFile.toUri().toString()
+            memoryCache[clean] = uri
+            return uri
+        }
+
         for (ext in listOf("jpg", "png", "webp", "gif")) {
-            val target = resolveCacheFile(clean, ext)
-            if (Files.exists(target) && runCatching { Files.size(target) > 0L }.getOrDefault(false)) {
-                val uri = target.toUri().toString()
+            val fallback = resolveRawFallbackFile(clean, ext)
+            if (Files.exists(fallback) && runCatching { Files.size(fallback) > 0L }.getOrDefault(false)) {
+                val uri = fallback.toUri().toString()
                 memoryCache[clean] = uri
                 return uri
             }
@@ -41,27 +56,87 @@ class MediaArtworkCache(
         val clean = url.trim()
         if (clean.isBlank() || clean == "N/A" || clean == "NOT_FOUND") return null
 
-        return runCatching {
-            val host = runCatching { URI(clean).host.orEmpty() }.getOrDefault("")
+        inFlightFetches[clean]?.let { existing ->
+            return runCatching { existing.get() }.getOrNull()
+        }
+        val future = CompletableFuture<String?>()
+        val race = inFlightFetches.putIfAbsent(clean, future)
+        if (race != null) {
+            return runCatching { race.get() }.getOrNull()
+        }
+
+        return try {
+            val resolved = fetchCropAndPersist(clean)
+            future.complete(resolved)
+            resolved
+        } catch (t: Throwable) {
+            future.complete(null)
+            null
+        } finally {
+            inFlightFetches.remove(clean, future)
+        }
+    }
+
+    /**
+     * Returns the exact center-cropped square JPEG bytes used for OS MediaSession notifications
+     * and stats artwork uploads, fetching and caching on disk if not yet present.
+     */
+    fun getOrFetchCroppedJpegBytes(url: String): ByteArray? {
+        val clean = url.trim()
+        if (clean.isBlank() || clean == "N/A" || clean == "NOT_FOUND") return null
+
+        val croppedFile = resolveCroppedFile(clean)
+        if (Files.exists(croppedFile) && runCatching { Files.size(croppedFile) > 0L }.getOrDefault(false)) {
+            return runCatching { Files.readAllBytes(croppedFile) }.getOrNull()
+        }
+
+        getOrFetchFileUri(clean) ?: return null
+        return if (Files.exists(croppedFile) && runCatching { Files.size(croppedFile) > 0L }.getOrDefault(false)) {
+            runCatching { Files.readAllBytes(croppedFile) }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    private fun fetchCropAndPersist(cleanUrl: String): String? {
+        getCachedFileUri(cleanUrl)?.let { return it }
+
+        var contentType = ""
+        val cachedRaw = runCatching { rawBytesLookup?.invoke(cleanUrl) }.getOrNull()?.takeIf { it.isNotEmpty() }
+        val rawBytes = cachedRaw ?: runCatching {
+            val host = runCatching { URI(cleanUrl).host.orEmpty() }.getOrDefault("")
             val client = if (AuthInterceptor.isExternalHost(host)) {
                 HttpClientFactory.baseClient
             } else {
                 HttpClientFactory.apiClient
             }
-            client.newCall(Request.Builder().url(clean).get().build()).execute().use { res ->
+            client.newCall(Request.Builder().url(cleanUrl).get().build()).execute().use { res ->
                 if (!res.isSuccessful) return@use null
-                val contentType = res.header("Content-Type").orEmpty()
-                val bytes = res.body?.bytes() ?: return@use null
-                if (bytes.isEmpty()) return@use null
-                Files.createDirectories(cacheDir)
-                val ext = detectExtension(bytes, contentType)
-                val target = resolveCacheFile(clean, ext)
-                Files.write(target, bytes)
-                val uri = target.toUri().toString()
-                memoryCache[clean] = uri
-                uri
+                contentType = res.header("Content-Type").orEmpty()
+                res.body?.bytes()?.takeIf { it.isNotEmpty() }
             }
-        }.getOrNull()
+        }.getOrNull() ?: return null
+
+        Files.createDirectories(cacheDir)
+        val croppedJpeg = SquareArtworkEncoder.encodeSquareJpegFromBytes(
+            bytes = rawBytes,
+            contentType = contentType,
+            url = cleanUrl,
+            maxSidePx = maxSquareSidePx,
+            quality = jpegQuality,
+            fallbackDecoder = fallbackImageDecoder
+        )
+
+        val target = if (croppedJpeg != null && croppedJpeg.isNotEmpty()) {
+            resolveCroppedFile(cleanUrl).also { Files.write(it, croppedJpeg) }
+        } else {
+            val ext = detectExtension(rawBytes, contentType)
+            resolveRawFallbackFile(cleanUrl, ext).also { Files.write(it, rawBytes) }
+        }
+
+        val uri = target.toUri().toString()
+        memoryCache[cleanUrl] = uri
+        return uri
     }
 
     private fun detectExtension(bytes: ByteArray, contentType: String): String {
@@ -77,10 +152,14 @@ class MediaArtworkCache(
         }
     }
 
-    private fun resolveCacheFile(url: String, ext: String): Path {
-        val digest = MessageDigest.getInstance("SHA-256")
+    private fun sha256Hex(url: String): String =
+        MessageDigest.getInstance("SHA-256")
             .digest(url.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
-        return cacheDir.resolve("$digest.$ext")
-    }
+
+    private fun resolveCroppedFile(url: String): Path =
+        cacheDir.resolve("sq${maxSquareSidePx}_${sha256Hex(url)}.jpg")
+
+    private fun resolveRawFallbackFile(url: String, ext: String): Path =
+        cacheDir.resolve("raw_${sha256Hex(url)}.$ext")
 }

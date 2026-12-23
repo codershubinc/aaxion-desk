@@ -347,7 +347,7 @@ internal class LinuxMprisMediaSessionBackend(
                 put("xesam:artist", Variant(listOf(metadata.subtitle.ifBlank { "AaxionDesk" }), "as"))
                 put("xesam:album", Variant(metadata.album.ifBlank { "Aaxion Library" }, "s"))
                 val art = localArtworkUri?.takeIf { it.isNotBlank() }
-                    ?: metadata.artworkUrl?.takeIf { it.startsWith("http", ignoreCase = true) || it.startsWith("file://", ignoreCase = true) }
+                    ?: metadata.artworkUrl?.takeIf { it.startsWith("file://", ignoreCase = true) }
                 if (!art.isNullOrBlank()) {
                     put("mpris:artUrl", Variant(art, "s"))
                 }

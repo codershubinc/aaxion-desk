@@ -1,5 +1,10 @@
 package com.codershubinc.aaxion_desk.feature.auth
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,6 +92,23 @@ import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextSlateLight
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
 
+private object LoginSpacing {
+    val outerPadding = 24.dp
+    val cardPadding = 24.dp
+    val columnGap = 24.dp
+    val leftColumnWidth = 340.dp
+    val sectionGap = 16.dp
+    val fieldGap = 14.dp
+    val labelGap = 6.dp
+    val subCardPadding = 14.dp
+    val rowGap = 10.dp
+    val compactGap = 8.dp
+    val pillPaddingH = 10.dp
+    val pillPaddingV = 8.dp
+    val inputPaddingH = 12.dp
+    val inputPaddingV = 11.dp
+}
+
 @Composable
 fun LoginScreen(viewModel: AuthViewModel) {
     val state by viewModel.uiState.collectAsState()
@@ -96,7 +118,7 @@ fun LoginScreen(viewModel: AuthViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(AaxionBg)
-            .padding(24.dp),
+            .padding(LoginSpacing.outerPadding),
         contentAlignment = Alignment.Center
     ) {
         AaxionCard(
@@ -110,15 +132,15 @@ fun LoginScreen(viewModel: AuthViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp)
+                    .padding(LoginSpacing.cardPadding),
+                horizontalArrangement = Arrangement.spacedBy(LoginSpacing.columnGap)
             ) {
                 // Left column: Branding, LAN mDNS Discovery, and Saved Servers
                 Column(
                     modifier = Modifier
-                        .width(340.dp)
+                        .width(LoginSpacing.leftColumnWidth)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(LoginSpacing.sectionGap)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AaxionBrandIcon(size = 46.dp, accent = accent)
@@ -145,8 +167,8 @@ fun LoginScreen(viewModel: AuthViewModel) {
                     // LAN Discovery Card
                     ActionSectionCard {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.padding(LoginSpacing.subCardPadding),
+                            verticalArrangement = Arrangement.spacedBy(LoginSpacing.rowGap)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -160,7 +182,7 @@ fun LoginScreen(viewModel: AuthViewModel) {
                                         tint = accent,
                                         modifier = Modifier.size(15.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(LoginSpacing.labelGap))
                                     Text(
                                         text = "LAN DISCOVERY",
                                         color = TextTertiary,
@@ -177,10 +199,14 @@ fun LoginScreen(viewModel: AuthViewModel) {
                                 )
                             }
 
-                            if (state.isScanningLan && state.discoveredServers.isEmpty()) {
+                            AnimatedVisibility(
+                                visible = state.isScanningLan && state.discoveredServers.isEmpty(),
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LoginSpacing.compactGap),
                                     modifier = Modifier.padding(vertical = 4.dp)
                                 ) {
                                     CircularProgressIndicator(
@@ -194,37 +220,55 @@ fun LoginScreen(viewModel: AuthViewModel) {
                                         style = MonoSmall
                                     )
                                 }
-                            } else if (state.discoveredServers.isEmpty()) {
+                            }
+
+                            AnimatedVisibility(
+                                visible = !state.isScanningLan && state.discoveredServers.isEmpty(),
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
                                 Text(
                                     text = "No Aaxion servers announced on LAN yet. Enter a server URL manually or retry scan.",
                                     color = TextTertiary,
                                     fontSize = 12.sp,
                                     fontFamily = ModernSans
                                 )
-                            } else {
-                                state.discoveredServers.forEach { srv ->
-                                    val selected = state.serverUri.trimEnd('/') == srv.uri
-                                    ServerChoiceRow(
-                                        title = srv.name,
-                                        subtitle = srv.uri,
-                                        badge = "LAN",
-                                        badgeColor = AccentEmerald,
-                                        icon = Icons.Default.Wifi,
-                                        selected = selected,
-                                        accent = accent,
-                                        onClick = { viewModel.selectServer(srv.uri) }
-                                    )
+                            }
+
+                            AnimatedVisibility(
+                                visible = state.discoveredServers.isNotEmpty(),
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(LoginSpacing.compactGap)) {
+                                    state.discoveredServers.forEach { srv ->
+                                        val selected = state.serverUri.trimEnd('/') == srv.uri
+                                        ServerChoiceRow(
+                                            title = srv.name,
+                                            subtitle = srv.uri,
+                                            badge = "LAN",
+                                            badgeColor = AccentEmerald,
+                                            icon = Icons.Default.Wifi,
+                                            selected = selected,
+                                            accent = accent,
+                                            onClick = { viewModel.selectServer(srv.uri) }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
                     // Saved Servers Card
-                    if (state.savedServers.isNotEmpty()) {
+                    AnimatedVisibility(
+                        visible = state.savedServers.isNotEmpty(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
                         ActionSectionCard {
                             Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.padding(LoginSpacing.subCardPadding),
+                                verticalArrangement = Arrangement.spacedBy(LoginSpacing.compactGap)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
@@ -233,7 +277,7 @@ fun LoginScreen(viewModel: AuthViewModel) {
                                         tint = TextSlateLight,
                                         modifier = Modifier.size(14.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(LoginSpacing.labelGap))
                                     Text(
                                         text = "SAVED SERVERS",
                                         color = TextTertiary,
@@ -285,7 +329,7 @@ fun LoginScreen(viewModel: AuthViewModel) {
                                 false
                             }
                         },
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(LoginSpacing.fieldGap)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
@@ -389,17 +433,21 @@ fun LoginScreen(viewModel: AuthViewModel) {
                         )
                     }
 
-                    if (!state.errorMessage.isNullOrBlank()) {
+                    AnimatedVisibility(
+                        visible = !state.errorMessage.isNullOrBlank(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
                         val errShape = RoundedCornerShape(CornerRadiusPill)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LoginSpacing.compactGap),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(errShape)
                                 .background(AaxionDanger.copy(alpha = 0.12f))
                                 .border(1.dp, AaxionDanger.copy(alpha = 0.35f), errShape)
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .padding(horizontal = LoginSpacing.inputPaddingH, vertical = LoginSpacing.rowGap)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ErrorOutline,
@@ -494,7 +542,7 @@ private fun ServerChoiceRow(
             )
             .pointerHand()
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = LoginSpacing.pillPaddingH, vertical = LoginSpacing.pillPaddingV)
     ) {
         Icon(
             imageVector = icon,
@@ -616,7 +664,7 @@ private fun GlassInputField(
             .clip(shape)
             .background(Surface2)
             .border(1.dp, GlassHairline, shape)
-            .padding(horizontal = 12.dp, vertical = 11.dp)
+            .padding(horizontal = LoginSpacing.inputPaddingH, vertical = LoginSpacing.inputPaddingV)
     ) {
         Icon(
             imageVector = leadingIcon,

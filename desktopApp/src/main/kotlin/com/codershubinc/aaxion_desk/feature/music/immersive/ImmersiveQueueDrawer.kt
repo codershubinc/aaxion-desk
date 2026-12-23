@@ -34,9 +34,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +65,8 @@ import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TimeFormatHelper
 import com.codershubinc.aaxion_desk.ui.components.AaxionBrandArtwork
 import com.codershubinc.aaxion_desk.ui.components.AaxionBrandIconAsset
+import com.codershubinc.aaxion_desk.ui.components.GlassContextMenu
+import com.codershubinc.aaxion_desk.ui.components.GlassMenuDivider
 import com.codershubinc.aaxion_desk.ui.components.RemoteImage
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
@@ -413,13 +413,10 @@ private fun QueueTrackContextMenu(
     val isCurrent = trackIndex == currentIndex
     val isAlreadyNext = currentIndex >= 0 && trackIndex == currentIndex + 1
 
-    DropdownMenu(
+    GlassContextMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(min = 215.dp, max = 265.dp),
-        shape = RoundedCornerShape(CornerRadiusMedium),
-        containerColor = SurfaceModalOled,
-        border = BorderStroke(1.dp, GlassHairline)
+        accentColor = primaryAccent
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(
@@ -452,7 +449,7 @@ private fun QueueTrackContextMenu(
                 )
             }
         }
-        HorizontalDivider(color = GlassHairline)
+        GlassMenuDivider()
 
         if (!isCurrent) {
             QueueContextMenuAction(
@@ -494,7 +491,7 @@ private fun QueueTrackContextMenu(
             }
         )
 
-        HorizontalDivider(color = GlassHairline)
+        GlassMenuDivider()
         QueueContextMenuAction(
             label = "Remove from Queue",
             icon = Icons.Default.DeleteOutline,

@@ -10,7 +10,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
@@ -57,7 +60,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,10 +79,12 @@ import com.codershubinc.aaxion_desk.platform.media.video.VideoPlayerController
 import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.network.Fetcher
 import com.codershubinc.aaxion_desk.core.network.buildStreamUrl
-import com.codershubinc.aaxion_desk.feature.drive.components.FilterChip
 import com.codershubinc.aaxion_desk.feature.drive.components.SearchBar
 import com.codershubinc.aaxion_desk.ui.components.AaxionToast
-import com.codershubinc.aaxion_desk.ui.components.ActionSectionCard
+import com.codershubinc.aaxion_desk.ui.components.GlassButton
+import com.codershubinc.aaxion_desk.ui.components.GlassCard
+import com.codershubinc.aaxion_desk.ui.components.GlassContextMenu
+import com.codershubinc.aaxion_desk.ui.components.GlassMenuDivider
 import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
 import com.codershubinc.aaxion_desk.ui.components.RemoteImage
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
@@ -92,27 +96,40 @@ import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.AccentAmber
 import com.codershubinc.aaxion_desk.ui.theme.AccentViolet
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCard
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCompact
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
-import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusModal
-import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
 import com.codershubinc.aaxion_desk.ui.theme.GlassHairline
-import com.codershubinc.aaxion_desk.ui.theme.GlassTonalBorder
-import com.codershubinc.aaxion_desk.ui.theme.GlassTonalFill
-import com.codershubinc.aaxion_desk.ui.theme.ModernSans
-import com.codershubinc.aaxion_desk.ui.theme.Surface1
-import com.codershubinc.aaxion_desk.ui.theme.Surface2
-import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
-import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
-import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
-import com.codershubinc.aaxion_desk.ui.theme.TextSlateLight
-import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
-import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCompact
+import com.codershubinc.aaxion_desk.ui.theme.GlassSurfaceTint
+import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_desk.ui.theme.MediaPosterDark
 import com.codershubinc.aaxion_desk.ui.theme.MediaScrimBase
 import com.codershubinc.aaxion_desk.ui.theme.MediaScrimBottom
+import com.codershubinc.aaxion_desk.ui.theme.ModernSans
 import com.codershubinc.aaxion_desk.ui.theme.StageMintAccent
+import com.codershubinc.aaxion_desk.ui.theme.Surface1
+import com.codershubinc.aaxion_desk.ui.theme.Surface2
+import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
 import com.codershubinc.aaxion_desk.ui.theme.TextOverviewLight
+import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
+import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
+import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
+
+private object MediaHubSpacing {
+    val sectionGap = 12.dp
+    val gridGap = 14.dp
+    val gridBottomPadding = 24.dp
+    val cardPadding = 12.dp
+    val cardGap = 8.dp
+    val controlGap = 8.dp
+    val dialogPadding = 20.dp
+    val emptyCardPaddingH = 28.dp
+    val emptyCardPaddingV = 24.dp
+    val menuSectionPaddingH = 12.dp
+    val menuSectionPaddingV = 6.dp
+    val menuRowPaddingH = 12.dp
+    val menuRowPaddingV = 7.dp
+}
 
 @Composable
 fun MediaHubScreen(
@@ -129,67 +146,169 @@ fun MediaHubScreen(
     val omdbMap = omdbCacheDb?.cachedItems?.collectAsState()?.value.orEmpty()
     val accent = AaxionTheme.accent
     var selectedEntry by remember { mutableStateOf<WatchLibraryMediaEntry?>(null) }
+    var filterMenuExpanded by remember { mutableStateOf(false) }
+
+    val activeFilterCount = (if (state.selectedFilter != MediaHubFilter.ALL) 1 else 0) +
+        (if (state.selectedSort != MediaHubSort.MODIFIED) 1 else 0) +
+        (if (state.selectedStatus != null) 1 else 0) +
+        (if (state.selectedGenre != null) 1 else 0)
+    val hasActiveQueryOrFilters = activeFilterCount > 0 || state.searchQuery.isNotBlank()
 
     LaunchedEffect(Unit) {
         viewModel.ensureLoaded()
     }
 
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(MediaHubSpacing.sectionGap)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text("MediaHub • by Watch Library", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "MediaHub • by Watch Library",
+                    color = TextPrimary,
+                    fontSize = 20.sp,
+                    fontFamily = ModernSans,
+                    fontWeight = FontWeight.Bold
+                )
                 Text(
                     text = if (state.isLoading) {
                         "Syncing Watch Library..."
                     } else {
-                        "${state.entries.size} / ${state.totalCount} indexed titles"
+                        "${state.entries.size} / ${state.totalCount} indexed titles • ${state.selectedFilter.label} • ${state.selectedSort.label}" +
+                            (state.selectedStatus?.let { " • $it" } ?: "")
                     },
-                    color = if (state.isLoading) AccentAmber else TextSecondary,
+                    color = if (state.isLoading) accent else TextSecondary,
                     fontSize = 12.sp
                 )
             }
-            MediaHubRefreshButton(
-                isRefreshing = state.isLoading,
-                accent = AccentAmber,
-                onClick = { viewModel.refresh() }
+            GlassTonalButton(
+                text = if (state.isLoading) "Refreshing..." else "Refresh",
+                icon = Icons.Default.Refresh,
+                accentColor = accent,
+                isPrimary = state.isLoading,
+                tooltip = "Refresh Watch Library",
+                onClick = { if (!state.isLoading) viewModel.refresh() }
             )
         }
 
-        SearchBar(
-            query = state.searchQuery,
-            onQueryChange = { viewModel.setQuery(it) },
-            onClear = { viewModel.setQuery("") }
-        )
-
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MediaHubSpacing.controlGap)
         ) {
-            MediaHubFilter.entries.forEach { f ->
-                FilterChip(label = f.label, isSelected = state.selectedFilter == f, onClick = { viewModel.setFilter(f) })
-            }
-            Spacer(modifier = Modifier.width(6.dp))
-            MediaHubSort.entries.forEach { s ->
-                FilterChip(label = s.label, isSelected = state.selectedSort == s, onClick = { viewModel.setSort(s) })
-            }
-            state.availableStatuses.forEach { st ->
-                FilterChip(label = st, isSelected = state.selectedStatus == st, onClick = { viewModel.setStatus(st) })
+            SearchBar(
+                query = state.searchQuery,
+                onQueryChange = { viewModel.setQuery(it) },
+                onClear = { viewModel.setQuery("") },
+                modifier = Modifier.weight(1f)
+            )
+            Box {
+                GlassTonalButton(
+                    text = if (activeFilterCount > 0) "Filter ($activeFilterCount)" else "Filter",
+                    icon = Icons.Default.FilterList,
+                    accentColor = accent,
+                    isPrimary = activeFilterCount > 0,
+                    tooltip = "Filter & sort titles",
+                    onClick = { filterMenuExpanded = true }
+                )
+                GlassContextMenu(
+                    expanded = filterMenuExpanded,
+                    onDismissRequest = { filterMenuExpanded = false },
+                    accentColor = accent
+                ) {
+                    MediaHubMenuHeader("TYPE")
+                    MediaHubFilter.entries.forEach { f ->
+                        MediaHubMenuOption(
+                            label = f.label,
+                            selected = state.selectedFilter == f,
+                            accent = accent,
+                            onClick = {
+                                viewModel.setFilter(f)
+                                filterMenuExpanded = false
+                            }
+                        )
+                    }
+
+                    GlassMenuDivider()
+                    MediaHubMenuHeader("SORT BY")
+                    MediaHubSort.entries.forEach { s ->
+                        MediaHubMenuOption(
+                            label = s.label,
+                            selected = state.selectedSort == s,
+                            accent = accent,
+                            onClick = {
+                                viewModel.setSort(s)
+                                filterMenuExpanded = false
+                            }
+                        )
+                    }
+
+                    if (state.availableStatuses.isNotEmpty()) {
+                        GlassMenuDivider()
+                        MediaHubMenuHeader("STATUS")
+                        state.availableStatuses.forEach { st ->
+                            MediaHubMenuOption(
+                                label = st,
+                                selected = state.selectedStatus == st,
+                                accent = accent,
+                                onClick = {
+                                    viewModel.setStatus(st)
+                                    filterMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+
+                    if (activeFilterCount > 0) {
+                        GlassMenuDivider()
+                        MediaHubMenuOption(
+                            label = "Clear Filters",
+                            selected = false,
+                            accent = AaxionDanger,
+                            tint = AaxionDanger,
+                            onClick = {
+                                viewModel.clearFilters()
+                                filterMenuExpanded = false
+                            }
+                        )
+                    }
+                }
             }
         }
 
         if (state.errorMessage != null) {
-            ActionSectionCard {
-                Text(
-                    text = state.errorMessage!!,
-                    color = AaxionDanger,
-                    fontSize = 12.5.sp,
-                    modifier = Modifier.padding(14.dp)
-                )
+            GlassCard(
+                accent = AaxionDanger,
+                isHighlighted = true,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = MediaHubSpacing.cardPadding + 2.dp, vertical = MediaHubSpacing.cardPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = state.errorMessage!!,
+                        color = AaxionDanger,
+                        fontSize = 12.5.sp,
+                        fontFamily = ModernSans,
+                        modifier = Modifier.weight(1f).padding(end = MediaHubSpacing.cardPadding)
+                    )
+                    GlassButton(
+                        text = "Retry",
+                        icon = Icons.Default.Refresh,
+                        isPrimary = true,
+                        accentColor = accent,
+                        onClick = { viewModel.refresh() }
+                    )
+                }
             }
         }
 
@@ -202,34 +321,47 @@ fun MediaHubScreen(
                 MediaHubSkeletonGrid()
             } else {
                 val list = state.filteredEntries
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 156.dp),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    items(list, key = { it.id }) { entry ->
-                        MediaHubPosterCard(
-                            entry = entry,
-                            posterCache = posterCache,
-                            onClick = { selectedEntry = entry }
-                        )
-                    }
-                    if (state.isLoadingMore) {
-                        items(4, key = { idx -> "load_more_skeleton_$idx" }) {
-                            MediaHubSkeletonPosterCard(shimmerFraction = 0.45f)
+                if (list.isEmpty()) {
+                    MediaHubEmptyState(
+                        hasActiveFilters = hasActiveQueryOrFilters,
+                        hasError = state.errorMessage != null,
+                        accent = accent,
+                        onClearFilters = { viewModel.clearFilters() },
+                        onRetry = { viewModel.refresh() }
+                    )
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 156.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = MediaHubSpacing.gridBottomPadding),
+                        horizontalArrangement = Arrangement.spacedBy(MediaHubSpacing.gridGap),
+                        verticalArrangement = Arrangement.spacedBy(MediaHubSpacing.gridGap)
+                    ) {
+                        items(list, key = { it.id }) { entry ->
+                            MediaHubPosterCard(
+                                entry = entry,
+                                posterCache = posterCache,
+                                onClick = { selectedEntry = entry }
+                            )
                         }
-                    }
-                    if (state.canLoadMore) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                GlassTonalButton(
-                                    text = if (state.isLoadingMore) "Loading..." else "Load More",
-                                    accentColor = accent,
-                                    isPrimary = true,
-                                    onClick = { viewModel.loadMore() }
-                                )
+                        if (state.isLoadingMore) {
+                            items(4, key = { idx -> "load_more_skeleton_$idx" }) {
+                                MediaHubSkeletonPosterCard(shimmerFraction = 0.45f)
+                            }
+                        }
+                        if (state.canLoadMore) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = MediaHubSpacing.controlGap),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    GlassTonalButton(
+                                        text = if (state.isLoadingMore) "Loading..." else "Load More",
+                                        accentColor = accent,
+                                        isPrimary = true,
+                                        onClick = { viewModel.loadMore() }
+                                    )
+                                }
                             }
                         }
                     }
@@ -260,58 +392,138 @@ fun MediaHubScreen(
 }
 
 @Composable
-private fun MediaHubRefreshButton(
-    isRefreshing: Boolean,
+private fun MediaHubMenuHeader(title: String) {
+    Text(
+        text = title,
+        color = TextTertiary,
+        fontFamily = JetBrainsMono,
+        fontSize = 9.5.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(
+            horizontal = MediaHubSpacing.menuSectionPaddingH,
+            vertical = MediaHubSpacing.menuSectionPaddingV
+        )
+    )
+}
+
+@Composable
+private fun MediaHubMenuOption(
+    label: String,
+    selected: Boolean,
     accent: Color,
+    tint: Color = TextPrimary,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(CornerRadiusPill)
-    val rotationAngle = if (isRefreshing) {
-        val transition = rememberInfiniteTransition(label = "mediahub_refresh_spin")
-        val anim by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 850, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "mediahub_refresh_angle"
-        )
-        anim
-    } else {
-        0f
-    }
-
+    val hoverSource = remember { MutableInteractionSource() }
+    val isHovered by hoverSource.collectIsHoveredAsState()
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+        horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
-            .clip(shape)
-            .background(if (isRefreshing) accent.copy(alpha = 0.20f) else GlassTonalFill)
-            .border(
-                width = 1.dp,
-                color = if (isRefreshing) accent.copy(alpha = 0.50f) else GlassTonalBorder,
-                shape = shape
+            .fillMaxWidth()
+            .hoverable(hoverSource)
+            .background(
+                when {
+                    selected -> accent.copy(alpha = 0.12f)
+                    isHovered -> GlassSurfaceTint
+                    else -> Color.Transparent
+                }
             )
             .pointerHand()
-            .clickable(enabled = !isRefreshing, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .clickable(onClick = onClick)
+            .padding(
+                horizontal = MediaHubSpacing.menuRowPaddingH,
+                vertical = MediaHubSpacing.menuRowPaddingV
+            )
     ) {
-        Icon(
-            imageVector = Icons.Default.Refresh,
-            contentDescription = "Refresh Watch Library",
-            tint = if (isRefreshing) accent else TextSlateLight,
-            modifier = Modifier
-                .size(15.dp)
-                .graphicsLayer { rotationZ = rotationAngle }
-        )
-        Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = if (isRefreshing) "Refreshing..." else "Refresh",
-            color = TextPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            text = label,
+            color = if (selected) accent else tint,
+            fontFamily = ModernSans,
+            fontSize = 12.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaHubEmptyState(
+    hasActiveFilters: Boolean,
+    hasError: Boolean,
+    accent: Color,
+    onClearFilters: () -> Unit,
+    onRetry: () -> Unit
+) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        GlassCard(modifier = Modifier.widthIn(max = 420.dp)) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = MediaHubSpacing.emptyCardPaddingH,
+                    vertical = MediaHubSpacing.emptyCardPaddingV
+                ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(MediaHubSpacing.sectionGap)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Movie,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(28.dp)
+                )
+                Text(
+                    text = when {
+                        hasActiveFilters -> "No matching titles"
+                        hasError -> "Could not load Watch Library"
+                        else -> "Watch Library is empty"
+                    },
+                    color = TextPrimary,
+                    fontFamily = ModernSans,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = when {
+                        hasActiveFilters -> "Adjust your search or filter options to see more indexed movies and series."
+                        else -> "Configure your Watch Library integration in Settings or retry syncing."
+                    },
+                    color = TextSecondary,
+                    fontFamily = ModernSans,
+                    fontSize = 12.5.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(MediaHubSpacing.controlGap)) {
+                    if (hasActiveFilters) {
+                        GlassButton(
+                            text = "Clear Filters",
+                            icon = Icons.Default.Close,
+                            isPrimary = true,
+                            accentColor = accent,
+                            onClick = onClearFilters
+                        )
+                    }
+                    GlassButton(
+                        text = "Retry",
+                        icon = Icons.Default.Refresh,
+                        isPrimary = !hasActiveFilters,
+                        accentColor = accent,
+                        onClick = onRetry
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -332,9 +544,9 @@ private fun MediaHubSkeletonGrid(itemCount: Int = 12) {
         columns = GridCells.Adaptive(minSize = 156.dp),
         modifier = Modifier.fillMaxSize(),
         userScrollEnabled = false,
-        contentPadding = PaddingValues(bottom = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(bottom = MediaHubSpacing.gridBottomPadding),
+        horizontalArrangement = Arrangement.spacedBy(MediaHubSpacing.gridGap),
+        verticalArrangement = Arrangement.spacedBy(MediaHubSpacing.gridGap)
     ) {
         items(itemCount, key = { idx -> "mediahub_skeleton_$idx" }) { idx ->
             val phase = (shimmerFraction + idx * 0.06f) % 1f
@@ -366,7 +578,7 @@ private fun MediaHubSkeletonPosterCard(shimmerFraction: Float) {
             .clip(cardShape)
             .background(shimmerBrush)
             .border(1.dp, GlassHairline, cardShape)
-            .padding(12.dp)
+            .padding(MediaHubSpacing.cardPadding)
     ) {
         // Top-right media badge skeleton
         Box(
@@ -438,7 +650,7 @@ private fun MediaHubPosterCard(
             )
         } else {
             Column(
-                modifier = Modifier.fillMaxSize().padding(12.dp),
+                modifier = Modifier.fillMaxSize().padding(MediaHubSpacing.cardPadding),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -493,7 +705,7 @@ private fun MediaHubPosterCard(
         }
 
         Column(
-            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(MediaHubSpacing.cardPadding),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             val meta = buildList {
@@ -589,8 +801,8 @@ private fun MediaHubDetailsDialog(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(MediaHubSpacing.dialogPadding),
+                verticalArrangement = Arrangement.spacedBy(MediaHubSpacing.cardGap)
             ) {
                 Text(entry.title, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 val info = listOfNotNull(

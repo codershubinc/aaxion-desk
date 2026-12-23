@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.Density
 import com.codershubinc.aaxion_desk.core.data.LocalPlaySessionRecord
 import com.codershubinc.aaxion_desk.core.data.MusicStatsDb
 import com.codershubinc.aaxion_desk.core.media.music.SongKeyHelper
+import com.codershubinc.aaxion_desk.feature.music.stats.MusicStatsScreen
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDeskTheme
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -44,25 +45,27 @@ class MusicStatsScreenTest {
             emptyScene.close()
         }
 
-        db.recordOrUpdateSession(
-            LocalPlaySessionRecord(
-                sessionId = "ui-s1",
-                songKey = SongKeyHelper.buildSongKey("Blue Jeans", "Lana Del Rey"),
-                trackId = 1L,
-                rawPath = "/music/blue.flac",
-                title = "Blue Jeans",
-                artists = listOf("Lana Del Rey"),
-                album = "Born To Die",
-                startedAtMs = System.currentTimeMillis(),
-                dateLocal = today,
-                tzOffsetMin = 330,
-                listenedMs = 195_000L,
-                durationMs = 217_000L,
-                countedPlay = true,
-                completed = true,
-                dirty = true
+        repeat(7) { idx ->
+            db.recordOrUpdateSession(
+                LocalPlaySessionRecord(
+                    sessionId = "ui-s-${idx + 1}",
+                    songKey = SongKeyHelper.buildSongKey("Blue Jeans ${idx + 1}", "Lana Del Rey"),
+                    trackId = (idx + 1).toLong(),
+                    rawPath = "/music/blue_${idx + 1}.flac",
+                    title = "Blue Jeans ${idx + 1}",
+                    artists = listOf("Lana Del Rey"),
+                    album = "Born To Die",
+                    startedAtMs = System.currentTimeMillis() - idx * 60_000L,
+                    dateLocal = today,
+                    tzOffsetMin = 330,
+                    listenedMs = 195_000L,
+                    durationMs = 217_000L,
+                    countedPlay = true,
+                    completed = true,
+                    dirty = true
+                )
             )
-        )
+        }
 
         val populatedScene = ImageComposeScene(
             width = 1280,
