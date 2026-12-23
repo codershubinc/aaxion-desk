@@ -473,7 +473,7 @@ private fun buildDockAudioBadge(state: MusicPlayerState): String {
 }
 
 @Composable
-private fun IslandIconButton(
+internal fun IslandIconButton(
     onClick: () -> Unit,
     icon: ImageVector,
     contentDescription: String,
@@ -524,7 +524,7 @@ private fun IslandIconButton(
 }
 
 @Composable
-private fun SlimSeekBar(
+internal fun SlimSeekBar(
     fraction: Float,
     enabled: Boolean,
     activeColor: Color,

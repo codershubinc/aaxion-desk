@@ -313,7 +313,9 @@ fun SyncedAudioQueueDto.toSavedAudioQueueSession(): SavedAudioQueueSession? {
 data class RemoteNowPlayingState(
     @SerializedName("deviceId") val deviceId: String = "",
     @SerializedName("deviceName") val deviceName: String = "",
+    @SerializedName("platform") val platform: String = "",
     @SerializedName("sessionId") val sessionId: String = "",
+    @SerializedName("songKey") val songKey: String = "",
     @SerializedName("playbackStatus") val playbackStatus: String = "Stopped",
     @SerializedName("title") val title: String = "",
     @SerializedName("artists") val artists: List<String> = emptyList(),
@@ -322,7 +324,9 @@ data class RemoteNowPlayingState(
     @SerializedName("positionMs") val positionMs: Long = 0L,
     @SerializedName("durationMs") val durationMs: Long = 0L,
     @SerializedName("listenedMs") val listenedMs: Long = 0L,
-    @SerializedName("sourceApp") val sourceApp: String = ""
+    @SerializedName("sourceApp") val sourceApp: String = "",
+    @SerializedName("artworkHash") val artworkHash: String = "",
+    @SerializedName("updatedAtMs") val updatedAtMs: Long = 0L
 )
 
 sealed interface RemotePlaybackCommand {
@@ -331,6 +335,26 @@ sealed interface RemotePlaybackCommand {
     data object Previous : RemotePlaybackCommand
     data class Seek(val positionMs: Long) : RemotePlaybackCommand
 }
+
+data class RemoteVolumeSync(
+    val action: String,
+    val volume: Float? = null,
+    val step: Float = 0.05f,
+    val muted: Boolean? = null
+)
+
+data class RemoteQueueCursor(
+    val revision: Long = 0L,
+    val currentIndex: Int = 0,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isShuffled: Boolean = false
+)
+
+data class RemoteQueueAction(
+    val action: String,
+    val payloadJson: String = "{}"
+)
 
 fun PlaybackSyncItem.toVideoPlaybackMeta(dirty: Boolean = false): VideoPlaybackMeta? {
     val cleanPath = safeString(rawPath).trim()
@@ -385,10 +409,56 @@ fun MusicPlaySyncEvent.toLocalPlaySessionRecord(): LocalPlaySessionRecord? {
 fun RemoteNowPlayingState.sanitized(): RemoteNowPlayingState = copy(
     deviceId = safeString(deviceId),
     deviceName = safeString(deviceName),
+    platform = safeString(platform),
     sessionId = safeString(sessionId),
+    songKey = safeString(songKey),
     playbackStatus = safeString(playbackStatus).ifBlank { "Stopped" },
     title = safeString(title),
     artists = safeStringList(artists),
     album = safeString(album),
-    sourceApp = safeString(sourceApp)
+    sourceApp = safeString(sourceApp),
+    artworkHash = safeString(artworkHash)
 )
+
+/**
+ * Collects active remote device playback states excluding [localDeviceId] and stopped/blank entries.
+ */
+fun listRemoteNowPlayingStates(
+    activeNowPlaying: RemoteNowPlayingState?,
+    deviceStates: List<RemoteNowPlayingState>,
+    localDeviceId: String
+): List<RemoteNowPlayingState> {
+    val deduped = linkedMapOf<String, RemoteNowPlayingState>()
+    buildList {
+        if (activeNowPlaying != null) add(activeNowPlaying)
+        addAll(deviceStates)
+    }.forEach { state ->
+        if (state.deviceId.isNotBlank() &&
+            state.deviceId != localDeviceId &&
+            state.title.isNotBlank() &&
+            !state.playbackStatus.equals("Stopped", ignoreCase = true)
+        ) {
+            val prev = deduped[state.deviceId]
+            if (prev == null || state.updatedAtMs >= prev.updatedAtMs) {
+                deduped[state.deviceId] = state
+            }
+        }
+    }
+    return deduped.values.sortedWith(
+        compareByDescending<RemoteNowPlayingState> { it.playbackStatus.equals("Playing", ignoreCase = true) }
+            .thenByDescending { it.updatedAtMs }
+    )
+}
+
+/**
+ * Picks the highest-priority remote playback state (preferring active `"Playing"` devices over paused).
+ */
+fun selectRemoteNowPlayingState(
+    activeNowPlaying: RemoteNowPlayingState?,
+    deviceStates: List<RemoteNowPlayingState>,
+    localDeviceId: String
+): RemoteNowPlayingState? = listRemoteNowPlayingStates(
+    activeNowPlaying = activeNowPlaying,
+    deviceStates = deviceStates,
+    localDeviceId = localDeviceId
+).firstOrNull()

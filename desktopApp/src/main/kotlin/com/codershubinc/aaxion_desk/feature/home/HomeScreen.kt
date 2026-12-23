@@ -15,20 +15,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.codershubinc.aaxion_desk.core.data.OmdbMetadataCacheDb
 import com.codershubinc.aaxion_desk.core.data.PosterCacheManager
+import com.codershubinc.aaxion_desk.core.data.PreferencesStore
 import com.codershubinc.aaxion_desk.core.data.VideoMetadataCacheDb
 import com.codershubinc.aaxion_desk.core.media.MediaDirectoryManager
 import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
+import com.codershubinc.aaxion_desk.core.media.music.MusicLibraryRepository
 import com.codershubinc.aaxion_desk.platform.media.music.MusicPlayerController
 import com.codershubinc.aaxion_desk.platform.media.video.VideoPlayerController
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
+import com.codershubinc.aaxion_desk.core.network.LiveStatsWsClient
 import com.codershubinc.aaxion_desk.core.network.NetworkRouting
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
+import com.codershubinc.aaxion_desk.core.network.StatsSyncManager
 import com.codershubinc.aaxion_desk.feature.home.components.ContinuePlayingSection
 import com.codershubinc.aaxion_desk.feature.home.components.HomeHeaderBar
 import com.codershubinc.aaxion_desk.feature.home.components.MarkedDirectoriesSection
 import com.codershubinc.aaxion_desk.feature.home.components.MediaHubBannerCard
 import com.codershubinc.aaxion_desk.feature.home.components.StorageHeroCard
-import com.codershubinc.aaxion_desk.feature.music.ContinueMusicCard
+import com.codershubinc.aaxion_desk.feature.music.MusicContinueAndRemoteSlot
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import java.net.URI
 import java.util.Calendar
@@ -51,13 +55,17 @@ fun HomeScreen(
     posterCache: PosterCacheManager,
     videoController: VideoPlayerController,
     musicController: MusicPlayerController,
+    preferencesStore: PreferencesStore? = null,
+    statsSyncManager: StatsSyncManager? = null,
+    liveStatsWsClient: LiveStatsWsClient? = null,
     onRefreshTelemetry: () -> Unit,
     onNavigateToDrive: (path: String?) -> Unit,
     onNavigateToMusic: () -> Unit,
     onNavigateToStorage: () -> Unit,
     onNavigateToMediaHub: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onOpenImmersiveMusic: (() -> Unit)? = null
+    onOpenImmersiveMusic: (() -> Unit)? = null,
+    onOpenRemoteImmersive: ((deviceId: String) -> Unit)? = null
 ) {
     val accentColor = AaxionTheme.accent
     var refreshTrigger by remember { mutableIntStateOf(0) }
@@ -125,14 +133,19 @@ fun HomeScreen(
             onNavigateToDrive = onNavigateToDrive
         )
 
-        ContinueMusicCard(
+        MusicContinueAndRemoteSlot(
             serverUri = serverUri,
             token = token,
             recentPlaybackManager = recentPlaybackManager,
             musicController = musicController,
+            preferencesStore = preferencesStore,
+            statsSyncManager = statsSyncManager,
+            liveStatsWsClient = liveStatsWsClient,
+            musicLibraryRepository = MusicLibraryRepository.instance,
             onOpenMusicLibrary = onNavigateToMusic,
             onOpenImmersiveMusic = onOpenImmersiveMusic,
-            showWhenEmpty = true
+            onOpenRemoteImmersive = onOpenRemoteImmersive,
+            showEmptyContinueCard = true
         )
 
         ContinuePlayingSection(

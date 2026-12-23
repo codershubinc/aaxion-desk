@@ -82,7 +82,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.key.Key
@@ -135,6 +134,7 @@ import com.codershubinc.aaxion_desk.core.media.MediaDirectoryManager
 import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
 import com.codershubinc.aaxion_desk.platform.media.engine.AaxionMediaEngine
 import com.codershubinc.aaxion_desk.core.media.mediasession.DesktopMediaSessionManager
+import com.codershubinc.aaxion_desk.core.media.mediasession.MediaArtworkCache
 import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
 import com.codershubinc.aaxion_desk.core.media.music.MusicSessionTracker
 import com.codershubinc.aaxion_desk.core.media.music.SongKeyHelper
@@ -143,6 +143,7 @@ import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitlesRepository
 import com.codershubinc.aaxion_desk.platform.media.video.VideoPlayerController
 import com.codershubinc.aaxion_desk.core.model.AccentTheme
 import com.codershubinc.aaxion_desk.core.model.RemotePlaybackCommand
+import com.codershubinc.aaxion_desk.core.model.selectRemoteNowPlayingState
 import com.codershubinc.aaxion_desk.core.network.AaxionNetworkManager
 import com.codershubinc.aaxion_desk.core.network.DiscoveryLog
 import com.codershubinc.aaxion_desk.core.network.JmDnsServerDiscovery
@@ -170,6 +171,8 @@ import com.codershubinc.aaxion_desk.feature.music.MusicImmersiveOverlay
 import com.codershubinc.aaxion_desk.feature.music.MusicMiniPlayerIsland
 import com.codershubinc.aaxion_desk.feature.music.MusicScreen
 import com.codershubinc.aaxion_desk.feature.music.MusicViewModel
+import com.codershubinc.aaxion_desk.feature.music.RemoteImmersiveOverlay
+import com.codershubinc.aaxion_desk.feature.music.RemoteMiniPlayerIsland
 import com.codershubinc.aaxion_desk.feature.network.NetworkManagerScreen
 import com.codershubinc.aaxion_desk.feature.network.SidebarSignOutFooter
 import com.codershubinc.aaxion_desk.feature.settings.SettingsScreen
@@ -189,7 +192,7 @@ import com.codershubinc.aaxion_desk.ui.components.GlassPillIconButton
 import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
 import com.codershubinc.aaxion_desk.ui.components.RemoteImage
 import com.codershubinc.aaxion_desk.ui.components.ToastKind
-import com.codershubinc.aaxion_desk.ui.components.loadRemoteImageBitmap
+import com.codershubinc.aaxion_desk.ui.components.decodeSquareArtworkFallbackWithSkia
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.components.resolveAaxionPageBranding
 import com.codershubinc.aaxion_desk.ui.theme.AaxionBg
@@ -218,14 +221,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.awt.RenderingHints
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
-import javax.imageio.IIOImage
-import javax.imageio.ImageIO
-import javax.imageio.ImageWriteParam
-import javax.imageio.stream.MemoryCacheImageOutputStream
-import kotlin.math.min
+import kotlinx.coroutines.withContext
+import java.nio.file.Files
 import kotlin.math.roundToInt
 
 private enum class DesktopNavTab(
@@ -246,51 +243,6 @@ private enum class DesktopNavTab(
 
 private fun loadAppWindowIcon(): Painter? =
     AaxionBrandResourceCache.loadBitmap(AaxionBrandIconAsset.LOGO)?.let(::BitmapPainter)
-
-/**
- * Center-crops and scales artwork to at most 512x512 RGB JPEG at quality 0.80 (~20-60 KB)
- * for lazy `/api/v1/music/stats/artwork/{songKey}` uploads.
- */
-private fun encodeSquareJpeg512(source: BufferedImage): ByteArray? = runCatching {
-    val srcW = source.width.coerceAtLeast(1)
-    val srcH = source.height.coerceAtLeast(1)
-    val cropSide = min(srcW, srcH)
-    val cropX = (srcW - cropSide) / 2
-    val cropY = (srcH - cropSide) / 2
-    val targetSide = min(cropSide, 512)
-
-    val out = BufferedImage(targetSide, targetSide, BufferedImage.TYPE_INT_RGB)
-    val g = out.createGraphics()
-    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
-    g.drawImage(
-        source,
-        0, 0, targetSide, targetSide,
-        cropX, cropY, cropX + cropSide, cropY + cropSide,
-        null
-    )
-    g.dispose()
-
-    val writer = ImageIO.getImageWritersByFormatName("jpg").asSequence().firstOrNull()
-        ?: return@runCatching null
-    try {
-        val param = writer.defaultWriteParam.apply {
-            if (canWriteCompressed()) {
-                compressionMode = ImageWriteParam.MODE_EXPLICIT
-                compressionQuality = 0.80f
-            }
-        }
-        ByteArrayOutputStream().use { baos ->
-            MemoryCacheImageOutputStream(baos).use { mcios ->
-                writer.output = mcios
-                writer.write(null, IIOImage(out, null, null), param)
-                mcios.flush()
-            }
-            baos.toByteArray()
-        }
-    } finally {
-        writer.dispose()
-    }
-}.getOrNull()
 
 fun main() {
     val singleInstanceGuard = when (val result = SingleInstanceGuard.acquireOrFocusExisting()) {
@@ -355,7 +307,7 @@ fun main() {
     val videoCacheDb = remember { VideoMetadataCacheDb() }
     val musicStatsDb = remember { MusicStatsDb() }
     val posterCache = remember { PosterCacheManager() }
-    val omdbClient = remember { OmdbClient(preferencesStore, omdbCacheDb) }
+    val omdbClient = remember { OmdbClient(preferencesStore, omdbCacheDb, tokenManager) }
     val watchLibraryManager = remember { WatchLibraryManager(preferencesStore) }
     val recentPlaybackManager = remember {
         RecentPlaybackManager(
@@ -394,7 +346,26 @@ fun main() {
     val musicSessionTracker = remember { MusicSessionTracker(musicStatsDb) }
     val uploadRepository = remember { UploadRepository() }
     val uploadManager = remember { UploadManager(tokenManager, uploadRepository, appScope) }
-    val mediaSessionManager = remember { DesktopMediaSessionManager() }
+    val mediaArtworkCache = remember {
+        MediaArtworkCache(
+            rawBytesLookup = { url ->
+                posterCache.getCachedFile(url)?.let { path ->
+                    runCatching { Files.readAllBytes(path) }.getOrNull()
+                }
+            },
+            fallbackImageDecoder = { bytes, contentType, url, maxSidePx ->
+                decodeSquareArtworkFallbackWithSkia(
+                    bytes = bytes,
+                    contentType = contentType,
+                    url = url,
+                    targetSquareMaxPx = maxSidePx
+                )
+            }
+        )
+    }
+    val mediaSessionManager = remember {
+        DesktopMediaSessionManager(artworkCache = mediaArtworkCache)
+    }
     val mediaEngine = remember { AaxionMediaEngine() }
     val musicController = remember {
         MusicPlayerController(
@@ -453,11 +424,10 @@ fun main() {
                 SongKeyHelper.buildSongKey(item.title, item.artist) == songKey
             } ?: currentMusic.activeTrack
             val artUrl = matchedTrack?.artworkUrl?.takeIf { it.isNotBlank() } ?: currentMusic.artworkUrl
-            val bmp = loadRemoteImageBitmap(artUrl, posterCache = posterCache, svgMaxSizePx = 512)
-            if (bmp != null) {
-                encodeSquareJpeg512(bmp.toAwtImage())
-            } else {
-                null
+            artUrl?.let { url ->
+                withContext(Dispatchers.IO) {
+                    mediaArtworkCache.getOrFetchCroppedJpegBytes(url)
+                }
             }
         }
         liveStatsWsClient.isLocalPathPlayingProvider = { path ->
@@ -482,6 +452,18 @@ fun main() {
                     is RemotePlaybackCommand.Seek -> musicController.seekTo(cmd.positionMs)
                 }
             }
+        }
+        liveStatsWsClient.onVolumeSync = { cmd ->
+            musicController.handleRemoteVolumeSync(cmd)
+        }
+        liveStatsWsClient.onQueueReplace = { dto ->
+            musicController.handleRemoteQueueReplace(dto)
+        }
+        liveStatsWsClient.onQueueCursor = { cursor ->
+            musicController.handleRemoteQueueCursor(cursor)
+        }
+        liveStatsWsClient.onQueueAction = { action ->
+            musicController.handleRemoteQueueAction(action)
         }
         onDispose {
             networkManager.stop()
@@ -557,9 +539,31 @@ fun main() {
     val isPlayerOpen by videoController.isPlayerOpen.collectAsState()
     val musicState by musicController.uiState.collectAsState()
     val isAudioSessionActive = !isPlayerOpen && musicState.isActive && musicState.title.isNotBlank()
+    val localStatsDeviceId = remember { preferencesStore.getOrCreateStatsDeviceId() }
+    val activeNowPlaying by liveStatsWsClient.activeNowPlaying.collectAsState()
+    val remoteDeviceStates by liveStatsWsClient.deviceStates.collectAsState()
+    val activeRemoteState = remember(activeNowPlaying, remoteDeviceStates, localStatsDeviceId) {
+        selectRemoteNowPlayingState(activeNowPlaying, remoteDeviceStates, localStatsDeviceId)
+    }
     var isMusicImmersiveOpen by remember { mutableStateOf(false) }
     var isMusicImmersiveQueueOpen by remember { mutableStateOf(true) }
     var musicQueueSearchFocused by remember { mutableStateOf(false) }
+    var isRemoteImmersiveOpen by remember { mutableStateOf(false) }
+    var remoteImmersiveDeviceId by remember { mutableStateOf<String?>(null) }
+    var isRemoteImmersiveQueueOpen by remember { mutableStateOf(false) }
+    var remoteQueueSearchFocused by remember { mutableStateOf(false) }
+    var dismissedRemoteDockKey by remember { mutableStateOf<String?>(null) }
+    val remoteDockKey = activeRemoteState?.let { "${it.deviceId}|${it.songKey}|${it.title}" }
+    LaunchedEffect(remoteDockKey) {
+        if (remoteDockKey != null && remoteDockKey != dismissedRemoteDockKey) {
+            dismissedRemoteDockKey = null
+        }
+    }
+    fun openRemoteImmersive(deviceId: String? = null) {
+        remoteImmersiveDeviceId = deviceId ?: activeRemoteState?.deviceId
+        isMusicImmersiveOpen = false
+        isRemoteImmersiveOpen = true
+    }
     var activeTab by remember { mutableStateOf(DesktopNavTab.HOME) }
     var lastNonMusicTab by remember { mutableStateOf(DesktopNavTab.HOME) }
     fun selectTab(tab: DesktopNavTab) {
@@ -622,14 +626,20 @@ fun main() {
         }
     }
 
-    LaunchedEffect(isPlayerOpen, isMusicImmersiveOpen, isAudioSessionActive) {
+    LaunchedEffect(isPlayerOpen, isMusicImmersiveOpen, isRemoteImmersiveOpen, isAudioSessionActive, activeRemoteState) {
         if (!isAudioSessionActive && isMusicImmersiveOpen) {
             isMusicImmersiveOpen = false
+        }
+        if ((activeRemoteState == null || isPlayerOpen) && isRemoteImmersiveOpen) {
+            isRemoteImmersiveOpen = false
         }
         if (!isMusicImmersiveOpen) {
             musicQueueSearchFocused = false
         }
-        if (!isPlayerOpen && !isMusicImmersiveOpen && !isAppFullscreenLocked &&
+        if (!isRemoteImmersiveOpen) {
+            remoteQueueSearchFocused = false
+        }
+        if (!isPlayerOpen && !isMusicImmersiveOpen && !isRemoteImmersiveOpen && !isAppFullscreenLocked &&
             windowState.placement == WindowPlacement.Fullscreen
         ) {
             exitFullscreen()
@@ -698,6 +708,36 @@ fun main() {
                         true
                     }
                     else -> false
+                }
+            } else if (isRemoteImmersiveOpen && !isPlayerOpen && activeRemoteState != null) {
+                if (remoteQueueSearchFocused) {
+                    false
+                } else if (keyEvent.isCtrlPressed || keyEvent.isAltPressed || keyEvent.isMetaPressed) {
+                    false
+                } else {
+                    when (keyEvent.key) {
+                        Key.Escape -> {
+                            when {
+                                isRemoteImmersiveQueueOpen -> isRemoteImmersiveQueueOpen = false
+                                windowState.placement == WindowPlacement.Fullscreen -> exitFullscreen()
+                                else -> isRemoteImmersiveOpen = false
+                            }
+                            true
+                        }
+                        Key.I -> {
+                            isRemoteImmersiveOpen = false
+                            true
+                        }
+                        Key.Q -> {
+                            isRemoteImmersiveQueueOpen = !isRemoteImmersiveQueueOpen
+                            true
+                        }
+                        Key.F -> {
+                            toggleFullscreen(fromF11 = false)
+                            true
+                        }
+                        else -> false
+                    }
                 }
             } else if (isMusicImmersiveOpen && !isPlayerOpen && musicController.uiState.value.let { it.isActive && it.title.isNotBlank() }) {
                 if (musicQueueSearchFocused) {
@@ -779,6 +819,16 @@ fun main() {
                         )
                 ) {
                     isMusicImmersiveOpen = true
+                    return@Window true
+                }
+                if (!isAudioSessionActive && activeRemoteState != null && !isRemoteImmersiveOpen && (
+                        (modCtrlOrMeta && keyEvent.key == Key.I) ||
+                            (!modCtrlOrMeta && !keyEvent.isAltPressed && keyEvent.key == Key.I &&
+                                !driveSearchFocused && !drivePathFocused && !musicTypingFocused && !networkTypingFocused &&
+                                activeTab != DesktopNavTab.SETTINGS)
+                        )
+                ) {
+                    openRemoteImmersive(activeRemoteState.deviceId)
                     return@Window true
                 }
                 if (modCtrlOrMeta) {
@@ -940,7 +990,9 @@ fun main() {
                 session != null && activeTab == DesktopNavTab.DRIVE && !isPlayerOpen && !driveHasOpenOverlay && !isMusicImmersiveOpen
             )
             val awtFullscreenHotkeyAllowed by rememberUpdatedState(
-                isPlayerOpen || (isMusicImmersiveOpen && !musicQueueSearchFocused)
+                isPlayerOpen ||
+                    (isMusicImmersiveOpen && !musicQueueSearchFocused) ||
+                    (isRemoteImmersiveOpen && !remoteQueueSearchFocused)
             )
             val currentToggleFullscreen by rememberUpdatedState<(Boolean) -> Unit> { fromF11 ->
                 toggleFullscreen(fromF11 = fromF11)
@@ -1011,7 +1063,19 @@ fun main() {
                     listener,
                     AWTEvent.MOUSE_EVENT_MASK or AWTEvent.KEY_EVENT_MASK
                 )
-                onDispose {
+                liveStatsWsClient.onVolumeSync = { cmd ->
+            musicController.handleRemoteVolumeSync(cmd)
+        }
+        liveStatsWsClient.onQueueReplace = { dto ->
+            musicController.handleRemoteQueueReplace(dto)
+        }
+        liveStatsWsClient.onQueueCursor = { cursor ->
+            musicController.handleRemoteQueueCursor(cursor)
+        }
+        liveStatsWsClient.onQueueAction = { action ->
+            musicController.handleRemoteQueueAction(action)
+        }
+        onDispose {
                     window.removeWindowFocusListener(windowFocusListener)
                     window.removeComponentListener(resizeListener)
                     Toolkit.getDefaultToolkit().removeAWTEventListener(listener)
@@ -1058,6 +1122,15 @@ fun main() {
                         onNetworkTypingFocusChanged = { networkTypingFocused = it },
                         isMusicImmersiveOpen = isMusicImmersiveOpen,
                         onOpenImmersiveMusic = { isMusicImmersiveOpen = true },
+                        isRemoteImmersiveOpen = isRemoteImmersiveOpen,
+                        isRemoteDockVisible = !isPlayerOpen &&
+                            !isAudioSessionActive &&
+                            !isRemoteImmersiveOpen &&
+                            activeRemoteState != null &&
+                            remoteDockKey != dismissedRemoteDockKey,
+                        remoteDockState = activeRemoteState,
+                        onOpenRemoteImmersive = ::openRemoteImmersive,
+                        onDismissRemoteDock = { dismissedRemoteDockKey = remoteDockKey },
                         onDriveOverlayOpenChanged = { driveHasOpenOverlay = it },
                         onSelectAccent = { preferencesStore.setAccentTheme(it) },
                         onDiscoverLanServer = { resolveServerViaMdns(manual = true) },
@@ -1162,6 +1235,58 @@ fun main() {
                             musicController.updateTrackSubsPath(trackId, subsPath)
                             musicViewModel.updateTrackSubsPath(trackId, subsPath)
                         }
+                    )
+                }
+
+                val remoteScrimAlpha by animateFloatAsState(
+                    targetValue = if (isRemoteImmersiveOpen && activeRemoteState != null) 0.78f else 0f,
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                )
+                if (remoteScrimAlpha > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(AaxionBg.copy(alpha = remoteScrimAlpha))
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = isRemoteImmersiveOpen && activeRemoteState != null,
+                    enter = slideInVertically(
+                        animationSpec = tween(durationMillis = 420, easing = islandMorphCurve),
+                        initialOffsetY = { fullHeight -> (fullHeight * 0.24f).roundToInt() }
+                    ) + scaleIn(
+                        animationSpec = tween(durationMillis = 420, easing = islandMorphCurve),
+                        initialScale = 0.90f,
+                        transformOrigin = TransformOrigin(0.5f, 0.96f)
+                    ) + fadeIn(
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                    ),
+                    exit = slideOutVertically(
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                        targetOffsetY = { fullHeight -> (fullHeight * 0.20f).roundToInt() }
+                    ) + scaleOut(
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                        targetScale = 0.91f,
+                        transformOrigin = TransformOrigin(0.5f, 0.96f)
+                    ) + fadeOut(
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                    )
+                ) {
+                    RemoteImmersiveOverlay(
+                        initialDeviceId = remoteImmersiveDeviceId,
+                        serverUri = activeSession?.serverUri.orEmpty(),
+                        token = activeSession?.accessToken.orEmpty(),
+                        preferencesStore = preferencesStore,
+                        liveStatsWsClient = liveStatsWsClient,
+                        statsSyncManager = statsSyncManager,
+                        subtitlesRepository = musicSubtitlesRepository,
+                        isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
+                        showQueue = isRemoteImmersiveQueueOpen,
+                        onToggleQueue = { isRemoteImmersiveQueueOpen = !isRemoteImmersiveQueueOpen },
+                        onToggleFullscreen = { toggleFullscreen(fromF11 = false) },
+                        onCollapse = { isRemoteImmersiveOpen = false },
+                        onQueueSearchFocusChanged = { remoteQueueSearchFocused = it }
                     )
                 }
 
@@ -1302,6 +1427,11 @@ private fun AaxionDesktopShell(
     onNetworkTypingFocusChanged: (Boolean) -> Unit,
     isMusicImmersiveOpen: Boolean,
     onOpenImmersiveMusic: () -> Unit,
+    isRemoteImmersiveOpen: Boolean,
+    isRemoteDockVisible: Boolean,
+    remoteDockState: com.codershubinc.aaxion_desk.core.model.RemoteNowPlayingState?,
+    onOpenRemoteImmersive: (String?) -> Unit,
+    onDismissRemoteDock: () -> Unit,
     onDriveOverlayOpenChanged: (Boolean) -> Unit,
     onSelectAccent: (AccentTheme) -> Unit,
     onDiscoverLanServer: () -> Unit,
@@ -1595,6 +1725,9 @@ private fun AaxionDesktopShell(
                             posterCache = posterCache,
                             videoController = videoController,
                             musicController = musicController,
+                            preferencesStore = preferencesStore,
+                            statsSyncManager = statsSyncManager,
+                            liveStatsWsClient = liveStatsWsClient,
                             onRefreshTelemetry = {
                                 onRefreshPing()
                                 driveViewModel.refreshStorage(session.serverUri)
@@ -1609,7 +1742,8 @@ private fun AaxionDesktopShell(
                             onNavigateToStorage = { onSelectTab(DesktopNavTab.STORAGE) },
                             onNavigateToMediaHub = { onSelectTab(DesktopNavTab.MEDIA_HUB) },
                             onNavigateToSettings = { onSelectTab(DesktopNavTab.SETTINGS) },
-                            onOpenImmersiveMusic = onOpenImmersiveMusic
+                            onOpenImmersiveMusic = onOpenImmersiveMusic,
+                            onOpenRemoteImmersive = { deviceId -> onOpenRemoteImmersive(deviceId) }
                         )
                         DesktopNavTab.DRIVE -> DriveFilesView(
                             viewModel = driveViewModel,
@@ -1641,7 +1775,9 @@ private fun AaxionDesktopShell(
                             musicController = musicController,
                             musicStatsDb = musicStatsDb,
                             statsSyncManager = statsSyncManager,
+                            statsBackupManager = statsBackupManager,
                             liveStatsWsClient = liveStatsWsClient,
+                            preferencesStore = preferencesStore,
                             onSyncStatsNow = onSyncStatsNow,
                             onTypingFocusChanged = onMusicTypingFocusChanged,
                             onPlayQueue = { tracks, startIndex, shuffle ->
@@ -1683,7 +1819,8 @@ private fun AaxionDesktopShell(
                             onExitMusicMode = { onSelectTab(lastNonMusicTab) },
                             onToggleShuffle = { musicController.toggleShuffle() },
                             onToggleRepeat = { musicController.toggleRepeat() },
-                            onOpenImmersive = onOpenImmersiveMusic
+                            onOpenImmersive = onOpenImmersiveMusic,
+                            onOpenRemoteImmersive = { deviceId -> onOpenRemoteImmersive(deviceId) }
                         )
                         DesktopNavTab.MEDIA_HUB -> MediaHubScreen(
                             viewModel = mediaHubViewModel,
@@ -1718,6 +1855,8 @@ private fun AaxionDesktopShell(
                             musicStatsDb = musicStatsDb,
                             statsSyncManager = statsSyncManager,
                             statsBackupManager = statsBackupManager,
+                            omdbCacheDb = driveViewModel.omdbCacheDb,
+                            omdbClient = driveViewModel.omdbClient,
                             onSyncNow = onSyncStatsNow
                         )
                         DesktopNavTab.NETWORK -> NetworkManagerScreen(
@@ -1763,6 +1902,45 @@ private fun AaxionDesktopShell(
                         alpha = islandDockReveal
                         translationY = -(1f - islandDockReveal) * 26.dp.toPx()
                         val scale = 1f + (1f - islandDockReveal) * 0.03f
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                )
+            }
+
+            val remoteDockReveal by animateFloatAsState(
+                targetValue = if (isRemoteImmersiveOpen) 0f else 1f,
+                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+            )
+            AnimatedVisibility(
+                visible = isRemoteDockVisible && remoteDockState != null,
+                enter = slideInVertically(
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                    initialOffsetY = { it / 2 }
+                ) + expandVertically(
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                    expandFrom = Alignment.Bottom
+                ) + fadeIn(animationSpec = tween(durationMillis = 220)),
+                exit = slideOutVertically(
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                    targetOffsetY = { it / 2 }
+                ) + shrinkVertically(
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                    shrinkTowards = Alignment.Bottom
+                ) + fadeOut(animationSpec = tween(durationMillis = 160))
+            ) {
+                val dockRemote = remoteDockState ?: return@AnimatedVisibility
+                RemoteMiniPlayerIsland(
+                    remoteState = dockRemote,
+                    serverUri = session.serverUri,
+                    token = session.accessToken,
+                    liveStatsWsClient = liveStatsWsClient,
+                    onOpenRemoteImmersive = { onOpenRemoteImmersive(dockRemote.deviceId) },
+                    onDismiss = onDismissRemoteDock,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = remoteDockReveal
+                        translationY = -(1f - remoteDockReveal) * 26.dp.toPx()
+                        val scale = 1f + (1f - remoteDockReveal) * 0.03f
                         scaleX = scale
                         scaleY = scale
                     }

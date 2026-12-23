@@ -198,7 +198,7 @@ private fun ScrubberPositionTooltip(
 }
 
 @Composable
-private fun SymmetricWaveformScrubberCanvas(
+internal fun SymmetricWaveformScrubberCanvas(
     bars: List<Float>,
     rawPath: String,
     durationMs: Long,
@@ -373,8 +373,7 @@ private fun TransportControlsRow(
     controller: MusicPlayerController,
     modifier: Modifier = Modifier
 ) {
-    val fabIconTint = if (primaryAccent.luminance() > 0.45f) Color.Black else Color.White
-
+    val fabTint = primaryAccent
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -414,36 +413,12 @@ private fun TransportControlsRow(
 
         Spacer(modifier = Modifier.width(2.dp))
 
-        // 52.dp CircleShape Play/Pause FAB filled with primaryAccent & ambient glow
-        AaxionTooltip(text = if (state.isPlaying) "Pause (Space)" else "Play (Space)") {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .drawBehind {
-                        val bloomRadius = size.maxDimension * 0.92f
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(primaryAccent.copy(alpha = 0.36f), Color.Transparent),
-                                center = center,
-                                radius = bloomRadius
-                            ),
-                            radius = bloomRadius
-                        )
-                    }
-                    .clip(CircleShape)
-                    .background(primaryAccent)
-                    .pointerHand()
-                    .clickable { controller.togglePlayPause() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (state.isPlaying) "Pause" else "Play",
-                    tint = fabIconTint,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-        }
+        ImmersivePlayPauseFab(
+            isPlaying = state.isPlaying,
+            accentColor = fabTint,
+            tooltip = if (state.isPlaying) "Pause (Space)" else "Play (Space)",
+            onClick = { controller.togglePlayPause() }
+        )
 
         Spacer(modifier = Modifier.width(2.dp))
 
@@ -538,7 +513,46 @@ private fun VolumeUtilityColumn(
 }
 
 @Composable
-private fun StageActionIcon(
+internal fun ImmersivePlayPauseFab(
+    isPlaying: Boolean,
+    accentColor: Color,
+    tooltip: String,
+    onClick: () -> Unit
+) {
+    val fabIconTint = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
+    AaxionTooltip(text = tooltip) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .drawBehind {
+                    val bloomRadius = size.maxDimension * 0.92f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(accentColor.copy(alpha = 0.36f), Color.Transparent),
+                            center = center,
+                            radius = bloomRadius
+                        ),
+                        radius = bloomRadius
+                    )
+                }
+                .clip(CircleShape)
+                .background(accentColor)
+                .pointerHand()
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = if (isPlaying) "Pause" else "Play",
+                tint = fabIconTint,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun StageActionIcon(
     icon: ImageVector,
     contentDescription: String,
     tooltip: String,

@@ -77,7 +77,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.codershubinc.aaxion_desk.core.data.MusicStatsDb
+import com.codershubinc.aaxion_desk.core.data.PreferencesStore
+import com.codershubinc.aaxion_desk.core.data.StatsBackupManager
 import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
+import com.codershubinc.aaxion_desk.core.media.music.MusicLibraryRepository
+import com.codershubinc.aaxion_desk.feature.music.stats.MusicStatsScreen
 import com.codershubinc.aaxion_desk.platform.media.music.MusicPlayerController
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
 import com.codershubinc.aaxion_desk.core.model.MusicTrack
@@ -146,7 +150,9 @@ fun MusicScreen(
     musicController: MusicPlayerController? = null,
     musicStatsDb: MusicStatsDb? = null,
     statsSyncManager: StatsSyncManager? = null,
+    statsBackupManager: StatsBackupManager? = null,
     liveStatsWsClient: LiveStatsWsClient? = null,
+    preferencesStore: PreferencesStore? = null,
     onSyncStatsNow: (() -> Unit)? = null,
     onTypingFocusChanged: (Boolean) -> Unit = {},
     onPlayQueue: (tracks: List<MusicTrack>, startIndex: Int, shuffle: Boolean) -> Unit,
@@ -154,7 +160,8 @@ fun MusicScreen(
     onExitMusicMode: (() -> Unit)? = null,
     onToggleShuffle: (() -> Unit)? = null,
     onToggleRepeat: (() -> Unit)? = null,
-    onOpenImmersive: (() -> Unit)? = null
+    onOpenImmersive: (() -> Unit)? = null,
+    onOpenRemoteImmersive: ((deviceId: String) -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsState()
     var activeSubPage by remember { mutableStateOf(MusicScreenSubPage.LIBRARY) }
@@ -211,6 +218,7 @@ fun MusicScreen(
                 serverUri = serverUri,
                 token = token,
                 statsSyncManager = statsSyncManager,
+                statsBackupManager = statsBackupManager,
                 liveStatsWsClient = liveStatsWsClient,
                 onBackToLibrary = { activeSubPage = MusicScreenSubPage.LIBRARY },
                 onExitMusicMode = onExitMusicMode,
@@ -263,23 +271,21 @@ fun MusicScreen(
         }
 
         if (recentPlaybackManager != null && musicController != null) {
-            val savedAudioQueue by recentPlaybackManager.savedAudioQueue.collectAsState()
-            AnimatedVisibility(
-                visible = !musicState.isActive && savedAudioQueue?.activeTrack != null,
-                enter = expandVertically(animationSpec = tween(260)) + fadeIn(animationSpec = tween(220)),
-                exit = shrinkVertically(animationSpec = tween(220)) + fadeOut(animationSpec = tween(180))
-            ) {
-                ContinueMusicCard(
-                    serverUri = serverUri,
-                    token = token,
-                    recentPlaybackManager = recentPlaybackManager,
-                    musicController = musicController,
-                    onOpenMusicLibrary = {},
-                    onOpenImmersiveMusic = onOpenImmersive,
-                    showWhenEmpty = false,
-                    sectionTitle = "CONTINUE YOUR MUSIC"
-                )
-            }
+            MusicContinueAndRemoteSlot(
+                serverUri = serverUri,
+                token = token,
+                recentPlaybackManager = recentPlaybackManager,
+                musicController = musicController,
+                preferencesStore = preferencesStore,
+                statsSyncManager = statsSyncManager,
+                liveStatsWsClient = liveStatsWsClient,
+                musicLibraryRepository = MusicLibraryRepository.instance,
+                onOpenMusicLibrary = {},
+                onOpenImmersiveMusic = onOpenImmersive,
+                onOpenRemoteImmersive = onOpenRemoteImmersive,
+                showEmptyContinueCard = false,
+                showContinueCard = !musicState.isActive
+            )
         }
 
         when {

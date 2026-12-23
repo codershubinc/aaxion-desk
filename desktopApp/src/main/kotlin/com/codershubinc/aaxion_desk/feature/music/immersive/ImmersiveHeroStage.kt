@@ -227,20 +227,42 @@ internal fun EditorialTrackTypographyStack(
         )
     }
 
+    EditorialTrackTypographyContent(
+        badgeText = "• NOW PLAYING",
+        badgeAccent = AccentEmerald,
+        editorial = editorial,
+        durationMs = state.durationMs,
+        primaryAccent = primaryAccent,
+        positionMsProvider = positionMsProvider,
+        isCompact = isCompact,
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun EditorialTrackTypographyContent(
+    badgeText: String,
+    badgeAccent: Color,
+    editorial: EditorialTrackParts,
+    durationMs: Long,
+    primaryAccent: Color,
+    positionMsProvider: () -> Long,
+    isCompact: Boolean,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp)
     ) {
-        // "• NOW PLAYING" pill badge above the main headline
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(CornerRadiusPill))
-                .background(AccentEmerald.copy(alpha = 0.14f))
+                .background(badgeAccent.copy(alpha = 0.14f))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
             Text(
-                text = "• NOW PLAYING",
-                color = AccentEmerald,
+                text = badgeText,
+                color = badgeAccent,
                 fontFamily = ModernSans,
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
@@ -289,7 +311,7 @@ internal fun EditorialTrackTypographyStack(
         // Isolated leaf timestamp composable recomposes only when displayed second changes
         EditorialTimestampReadout(
             positionMsProvider = positionMsProvider,
-            durationMs = state.durationMs,
+            durationMs = durationMs,
             isCompact = isCompact
         )
     }

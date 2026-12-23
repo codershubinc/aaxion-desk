@@ -25,9 +25,7 @@ import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,14 +49,14 @@ import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
 import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitlesState
 import com.codershubinc.aaxion_desk.ui.components.AaxionTooltip
+import com.codershubinc.aaxion_desk.ui.components.GlassContextMenu
+import com.codershubinc.aaxion_desk.ui.components.GlassMenuDivider
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
-import com.codershubinc.aaxion_desk.ui.theme.GlassHairline
 import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_desk.ui.theme.ModernSans
-import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
@@ -207,7 +205,7 @@ internal fun ImmersiveAudioTopHeader(
 }
 
 @Composable
-private fun StageTopIconButton(
+internal fun StageTopIconButton(
     icon: ImageVector,
     contentDescription: String,
     tooltip: String,
@@ -250,7 +248,7 @@ private fun StageTopIconButton(
 }
 
 @Composable
-private fun TinySpectrumPulseIcon(isPlaying: Boolean, tint: Color) {
+internal fun TinySpectrumPulseIcon(isPlaying: Boolean, tint: Color) {
     val barFactors = if (isPlaying) listOf(0.55f, 1.0f, 0.72f) else listOf(0.35f, 0.35f, 0.35f)
     val barTint = if (isPlaying) tint else tint.copy(alpha = 0.50f)
     Row(
@@ -271,7 +269,7 @@ private fun TinySpectrumPulseIcon(isPlaying: Boolean, tint: Color) {
 }
 
 @Composable
-private fun LyricsTopPillControl(
+internal fun LyricsTopPillControl(
     showLyrics: Boolean,
     subtitlesState: MusicSubtitlesState,
     primaryAccent: Color,
@@ -345,13 +343,10 @@ private fun LyricsTopPillControl(
             }
         }
 
-        DropdownMenu(
+        GlassContextMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            modifier = Modifier.widthIn(min = 220.dp, max = 270.dp),
-            shape = RoundedCornerShape(CornerRadiusMedium),
-            containerColor = SurfaceModalOled,
-            border = BorderStroke(1.dp, GlassHairline)
+            accentColor = activeTint
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(
@@ -370,7 +365,7 @@ private fun LyricsTopPillControl(
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
-            HorizontalDivider(color = GlassHairline)
+            GlassMenuDivider()
             DropdownMenuItem(
                 text = {
                     Text(

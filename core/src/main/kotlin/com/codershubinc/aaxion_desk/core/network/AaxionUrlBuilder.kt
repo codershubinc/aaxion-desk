@@ -52,6 +52,14 @@ object AaxionUrlBuilder {
         return buildImageViewUrl(baseUrl, imagePath, token)
     }
 
+    fun buildMusicStatsArtworkUrl(baseUrl: String, songKey: String, token: String = ""): String {
+        val cleanBase = cleanBaseUrl(baseUrl)
+        val cleanKey = songKey.trim()
+        if (cleanBase.isBlank() || cleanKey.isBlank()) return ""
+        val endpoint = ApiEndpoints.url(cleanBase, "${ApiEndpoints.MUSIC_STATS.ARTWORK}/${encodePath(cleanKey)}")
+        return if (token.isNotBlank()) "$endpoint?tkn=${encodePath(token)}" else endpoint
+    }
+
     /**
      * Builds the public one-time share download URL from a `/api/v1/share/temp/request` response.
      */
