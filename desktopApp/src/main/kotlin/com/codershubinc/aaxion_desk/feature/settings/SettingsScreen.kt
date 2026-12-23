@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.AppConstants
 import com.codershubinc.aaxion_desk.core.data.DesktopAppPaths
 import com.codershubinc.aaxion_desk.core.data.MusicStatsDb
+import com.codershubinc.aaxion_desk.core.data.OmdbMetadataCacheDb
 import com.codershubinc.aaxion_desk.core.data.PreferencesStore
 import com.codershubinc.aaxion_desk.core.data.StatsBackupManager
 import com.codershubinc.aaxion_desk.core.model.AccentTheme
@@ -62,6 +63,7 @@ import com.codershubinc.aaxion_desk.core.model.IconPackTheme
 import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
 import com.codershubinc.aaxion_desk.core.network.NetworkRouting
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
+import com.codershubinc.aaxion_desk.core.network.ServerImdbStatus
 import com.codershubinc.aaxion_desk.core.network.ServerSyncSupport
 import com.codershubinc.aaxion_desk.core.network.StatsSyncManager
 import com.codershubinc.aaxion_desk.core.update.AppUpdateManager
@@ -112,12 +114,15 @@ fun SettingsScreen(
     musicStatsDb: MusicStatsDb? = null,
     statsSyncManager: StatsSyncManager? = null,
     statsBackupManager: StatsBackupManager? = null,
+    omdbCacheDb: OmdbMetadataCacheDb? = null,
+    omdbClient: OmdbClient? = null,
     onSyncNow: (() -> Unit)? = null
 ) {
     val prefs by preferencesStore.preferences.collectAsState()
     val accent = AaxionTheme.accent
+    val cachedOmdbMap = omdbCacheDb?.cachedItems?.collectAsState()?.value.orEmpty()
+    val serverImdbStatus = omdbClient?.serverStatus?.collectAsState()?.value ?: ServerImdbStatus.UNKNOWN
 
-    var omdbInput by remember(prefs.omdbApiKey) { mutableStateOf(prefs.omdbApiKey) }
     var wlUrlInput by remember(prefs.watchLibraryBaseUrl) { mutableStateOf(prefs.watchLibraryBaseUrl) }
     var wlKeyInput by remember(prefs.watchLibraryApiKey) { mutableStateOf(prefs.watchLibraryApiKey) }
     var tunnelInput by remember(prefs.tunnelServerUri) { mutableStateOf(prefs.tunnelServerUri) }
@@ -415,28 +420,82 @@ fun SettingsScreen(
 
                 ActionSectionCard {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("OMDB METADATA API", color = TextTertiary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                        val (imdbStatusLabel, imdbStatusColor, imdbStatusDetail) = when (serverImdbStatus) {
+                            ServerImdbStatus.KEY_NOT_CONFIGURED -> Triple(
+                                "NO KEY",
+                                AccentAmber,
+                                "Set OMDB_API_KEY in the Aaxion Server environment to fetch cache misses and custom IDs."
+                            )
+                            ServerImdbStatus.AUTH_REQUIRED -> Triple(
+                                "AUTH",
+                                AaxionDanger,
+                                "Full-access authentication required for /api/v1/imdb/cache."
+                            )
+                            ServerImdbStatus.ACTIVE -> Triple(
+                                "LIVE",
+                                AccentEmerald,
+                                "Synced via Aaxion Server (/api/v1/imdb/cache & /cache/custom)."
+                            )
+                            ServerImdbStatus.ERROR -> Triple(
+                                "ERROR",
+                                AaxionDanger,
+                                "Last server IMDb lookup failed • verify connection or OMDb quota."
+                            )
+                            ServerImdbStatus.UNKNOWN -> Triple(
+                                "SERVER",
+                                accent,
+                                "Managed by Aaxion Server (/api/v1/imdb/cache & /cache/custom)."
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("IMDb / OMDb METADATA CACHE", color = TextTertiary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(imdbStatusColor.copy(alpha = 0.16f))
+                                    .border(0.8.dp, imdbStatusColor.copy(alpha = 0.45f), CircleShape)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(imdbStatusLabel, color = imdbStatusColor, style = MonoSmall, fontWeight = FontWeight.Bold)
+                            }
+                        }
                         Text(
-                            "Leave blank to use default community key (${OmdbClient.DEFAULT_OMDB_KEY}).",
+                            imdbStatusDetail,
                             color = TextSecondary,
                             fontSize = 12.sp
                         )
-                        SettingsTextField(
-                            value = omdbInput,
-                            onValueChange = { omdbInput = it },
-                            placeholder = "OMDB API Key (optional)",
-                            accentColor = accent
-                        )
-                        GlassTonalButton(
-                            text = "Save OMDB Key",
-                            icon = Icons.Default.Save,
-                            accentColor = accent,
-                            isPrimary = true,
-                            onClick = {
-                                preferencesStore.setOmdbApiKey(omdbInput)
-                                AaxionToast.success("OMDB API key saved")
+                        if (omdbCacheDb != null) {
+                            val uniqueImdbCount = remember(cachedOmdbMap) {
+                                cachedOmdbMap.values.distinctBy { "${it.rawPath}|${it.imdbId}|${it.title}" }.size
                             }
-                        )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "$uniqueImdbCount cached entries locally",
+                                    color = TextTertiary,
+                                    style = MonoSmall
+                                )
+                                if (uniqueImdbCount > 0) {
+                                    GlassTonalButton(
+                                        text = "Clear Cache",
+                                        icon = Icons.Default.DeleteSweep,
+                                        accentColor = accent,
+                                        onClick = {
+                                            omdbCacheDb.clear()
+                                            omdbClient?.clearLocalAttemptTracking()
+                                            AaxionToast.show("Local IMDb cache cleared")
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

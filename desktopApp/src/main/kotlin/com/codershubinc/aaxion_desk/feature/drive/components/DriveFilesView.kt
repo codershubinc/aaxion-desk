@@ -308,6 +308,26 @@ fun DriveFilesView(
                 AaxionToast.success("Marked as $label")
             },
             onOpenDetailsModal = { actionModalFile = file },
+            onRefreshImdb = if (file.isVideo) {
+                {
+                    val isSeries = uiState.currentDirectoryMediaType == DirectoryMediaType.SERIES
+                    AaxionToast.show("Refreshing IMDb cache for ${file.name}...")
+                    scope.launch {
+                        val res = viewModel.omdbClient.fetchMovieMetadataResult(
+                            fileName = file.name,
+                            rawPath = file.rawPath,
+                            isSeries = isSeries,
+                            forceRefresh = true
+                        )
+                        when (res) {
+                            is com.codershubinc.aaxion_desk.core.network.ServerImdbResult.Success ->
+                                AaxionToast.success("Matched: ${res.item.title}")
+                            else ->
+                                AaxionToast.error(res.errorMessageOrNull ?: "IMDb match failed")
+                        }
+                    }
+                }
+            } else null,
             onShareFile = if (!file.isDir) { { shareModalFile = file } } else null
         )
     }
@@ -717,6 +737,7 @@ fun DriveFilesView(
             onPlayVideo = { resume -> playVideoFile(file, resume) },
             onPlayAudio = { playAudioFile(file) },
             onOpen = { openFile(file) },
+            onOpenAsCode = if (!file.isDir) { { viewingCodeFile = file } } else null,
             onShareFile = if (!file.isDir) { { shareModalFile = file } } else null,
             onDismiss = { actionModalFile = null }
         )

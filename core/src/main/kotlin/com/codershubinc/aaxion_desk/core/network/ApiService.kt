@@ -5,6 +5,8 @@ import com.codershubinc.aaxion_desk.core.model.AudioQueueGetResponse
 import com.codershubinc.aaxion_desk.core.model.AudioQueueSaveRequest
 import com.codershubinc.aaxion_desk.core.model.AudioQueueSaveResponse
 import com.codershubinc.aaxion_desk.core.model.FileItem
+import com.codershubinc.aaxion_desk.core.model.IMDbCacheResponseDto
+import com.codershubinc.aaxion_desk.core.model.IMDbCustomCacheRequestDto
 import com.codershubinc.aaxion_desk.core.model.ImportReport
 import com.codershubinc.aaxion_desk.core.model.LoginResponse
 import com.codershubinc.aaxion_desk.core.model.MusicPlayEventView
@@ -282,4 +284,23 @@ interface ApiService {
     suspend fun deleteSyncedAudioQueue(
         @Header("Authorization") token: String
     ): Response<ResponseBody>
+
+    // ==========================================
+    // IMDb / OMDb Server Metadata Cache
+    // ==========================================
+    @GET(ApiEndpoints.IMDB.CACHE)
+    suspend fun getImdbCache(
+        @Query("title") title: String,
+        @Query("filename") filename: String,
+        @Query("year") year: String? = null,
+        @Query("type") type: String? = null,
+        @Query("refresh") refresh: Boolean? = null,
+        @Header("Authorization") token: String
+    ): Response<IMDbCacheResponseDto>
+
+    @POST(ApiEndpoints.IMDB.CACHE_CUSTOM)
+    suspend fun saveCustomImdbCache(
+        @Body body: IMDbCustomCacheRequestDto,
+        @Header("Authorization") token: String
+    ): Response<IMDbCacheResponseDto>
 }

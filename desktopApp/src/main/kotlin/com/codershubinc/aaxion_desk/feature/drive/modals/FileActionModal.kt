@@ -50,10 +50,12 @@ import com.codershubinc.aaxion_desk.feature.drive.fileactions.FileModalHeader
 import com.codershubinc.aaxion_desk.feature.drive.fileactions.VideoActionSection
 import com.codershubinc.aaxion_desk.ui.components.GlassButton
 import com.codershubinc.aaxion_desk.ui.components.resolveFileStyle
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMicro
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusModal
 import com.codershubinc.aaxion_desk.ui.theme.GlassBrushes
+import com.codershubinc.aaxion_desk.ui.theme.ScrimDark
 import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
-import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMicro
+import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
 
 @Composable
 fun FileActionModal(
@@ -70,6 +72,7 @@ fun FileActionModal(
     onPlayVideo: (resume: Boolean) -> Unit,
     onPlayAudio: () -> Unit,
     onOpen: () -> Unit,
+    onOpenAsCode: (() -> Unit)? = null,
     onShareFile: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -103,7 +106,7 @@ fun FileActionModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.85f))
+                .background(ScrimDark)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
             contentAlignment = Alignment.Center
         ) {
@@ -121,7 +124,7 @@ fun FileActionModal(
                         .width(36.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(CornerRadiusMicro))
-                        .background(Color.White.copy(alpha = 0.25f))
+                        .background(TextTertiary.copy(alpha = 0.45f))
                 )
 
                 val modalShape = RoundedCornerShape(CornerRadiusModal)
@@ -187,7 +190,10 @@ fun FileActionModal(
                                 )
                                 else -> DocumentActionSection(
                                     file = file,
-                                    onOpen = { onDismiss(); onOpen() }
+                                    streamUrl = streamUrl,
+                                    onOpen = { onDismiss(); onOpen() },
+                                    onOpenAsCode = onOpenAsCode,
+                                    onDismiss = onDismiss
                                 )
                             }
 
@@ -211,7 +217,7 @@ fun FileActionModal(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                GlassButton(text = "Cancel", isPrimary = false, onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+                GlassButton(text = "Close", isPrimary = false, onClick = onDismiss, modifier = Modifier.fillMaxWidth())
             }
         }
     }

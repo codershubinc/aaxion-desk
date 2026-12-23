@@ -11,7 +11,7 @@ import java.sql.ResultSet
 import java.util.Locale
 
 /**
- * SQLite-backed desktop cache for OMDB movie/series metadata and poster URLs.
+ * SQLite-backed desktop cache for server-fetched IMDb / OMDb movie/series metadata and poster URLs.
  */
 class OmdbMetadataCacheDb(
     dataDir: Path = DesktopAppPaths.dataDir
@@ -49,10 +49,18 @@ class OmdbMetadataCacheDb(
                             runtime TEXT,
                             director TEXT,
                             actors TEXT,
+                            rated TEXT DEFAULT '',
+                            released TEXT DEFAULT '',
+                            imdb_votes TEXT DEFAULT '',
+                            is_custom INTEGER DEFAULT 0,
                             last_updated_ts INTEGER
                         )
                         """.trimIndent()
                     )
+                    runCatching { st.execute("ALTER TABLE omdb_metadata_cache ADD COLUMN rated TEXT DEFAULT ''") }
+                    runCatching { st.execute("ALTER TABLE omdb_metadata_cache ADD COLUMN released TEXT DEFAULT ''") }
+                    runCatching { st.execute("ALTER TABLE omdb_metadata_cache ADD COLUMN imdb_votes TEXT DEFAULT ''") }
+                    runCatching { st.execute("ALTER TABLE omdb_metadata_cache ADD COLUMN is_custom INTEGER DEFAULT 0") }
                 }
             }
         }
@@ -108,8 +116,9 @@ class OmdbMetadataCacheDb(
                         """
                         INSERT OR REPLACE INTO omdb_metadata_cache (
                             query_key, raw_path, imdb_id, title, year, type,
-                            poster_url, plot, genre, rating, runtime, director, actors, last_updated_ts
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            poster_url, plot, genre, rating, runtime, director, actors,
+                            rated, released, imdb_votes, is_custom, last_updated_ts
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """.trimIndent()
                     ).use { ps ->
                         ps.setString(1, item.queryKey)
@@ -125,7 +134,11 @@ class OmdbMetadataCacheDb(
                         ps.setString(11, item.runtime)
                         ps.setString(12, item.director)
                         ps.setString(13, item.actors)
-                        ps.setLong(14, item.lastUpdatedTs)
+                        ps.setString(14, item.rated)
+                        ps.setString(15, item.released)
+                        ps.setString(16, item.imdbVotes)
+                        ps.setInt(17, if (item.isCustom) 1 else 0)
+                        ps.setLong(18, item.lastUpdatedTs)
                         ps.executeUpdate()
                     }
                 }
@@ -134,6 +147,52 @@ class OmdbMetadataCacheDb(
             mutable[item.queryKey] = item
             if (item.rawPath.isNotBlank()) mutable[item.rawPath] = item
             _cachedItems.value = mutable
+        }
+    }
+
+    fun delete(rawPath: String, queryKey: String? = null) {
+        synchronized(lock) {
+            runCatching {
+                openConnection().use { conn ->
+                    val whereParts = mutableListOf<String>()
+                    val args = mutableListOf<String>()
+                    if (rawPath.isNotBlank()) {
+                        whereParts.add("raw_path = ?")
+                        args.add(rawPath)
+                    }
+                    if (!queryKey.isNullOrBlank()) {
+                        whereParts.add("query_key = ?")
+                        args.add(queryKey.lowercase(Locale.US).trim())
+                    }
+                    if (whereParts.isNotEmpty()) {
+                        conn.prepareStatement("DELETE FROM omdb_metadata_cache WHERE ${whereParts.joinToString(" OR ")}").use { ps ->
+                            args.forEachIndexed { idx, arg -> ps.setString(idx + 1, arg) }
+                            ps.executeUpdate()
+                        }
+                    }
+                }
+            }
+            val mutable = _cachedItems.value.toMutableMap()
+            if (rawPath.isNotBlank()) {
+                mutable.remove(rawPath)
+                mutable.entries.removeAll { it.value.rawPath == rawPath }
+            }
+            if (!queryKey.isNullOrBlank()) {
+                mutable.remove(queryKey.lowercase(Locale.US).trim())
+                mutable.remove(queryKey)
+            }
+            _cachedItems.value = mutable
+        }
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            runCatching {
+                openConnection().use { conn ->
+                    conn.createStatement().use { st -> st.execute("DELETE FROM omdb_metadata_cache") }
+                }
+            }
+            _cachedItems.value = emptyMap()
         }
     }
 
@@ -151,6 +210,10 @@ class OmdbMetadataCacheDb(
         runtime = getString("runtime").orEmpty(),
         director = getString("director").orEmpty(),
         actors = getString("actors").orEmpty(),
+        rated = runCatching { getString("rated").orEmpty() }.getOrDefault(""),
+        released = runCatching { getString("released").orEmpty() }.getOrDefault(""),
+        imdbVotes = runCatching { getString("imdb_votes").orEmpty() }.getOrDefault(""),
+        isCustom = runCatching { getInt("is_custom") == 1 }.getOrDefault(false),
         lastUpdatedTs = getLong("last_updated_ts")
     )
 }

@@ -34,10 +34,10 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,6 +68,8 @@ import com.codershubinc.aaxion_desk.core.data.VideoPlaybackMeta
 import com.codershubinc.aaxion_desk.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.util.text.StringFormatters
+import com.codershubinc.aaxion_desk.ui.components.GlassContextMenu
+import com.codershubinc.aaxion_desk.ui.components.GlassMenuDivider
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.AccentAmber
@@ -75,7 +77,6 @@ import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_desk.ui.theme.AccentViolet
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
-import com.codershubinc.aaxion_desk.ui.theme.GlassDividerSubtle
 import com.codershubinc.aaxion_desk.ui.theme.GlassHairline
 import com.codershubinc.aaxion_desk.ui.theme.GlassSurfaceTint
 import com.codershubinc.aaxion_desk.ui.theme.ModernSans
@@ -105,6 +106,7 @@ fun FileContextMenuPopup(
     onCopyPath: () -> Unit,
     onSetDirectoryType: (DirectoryMediaType) -> Unit,
     onOpenDetailsModal: () -> Unit,
+    onRefreshImdb: (() -> Unit)? = null,
     onShareFile: (() -> Unit)? = null
 ) {
     val accent = AaxionTheme.accent
@@ -130,14 +132,11 @@ fun FileContextMenuPopup(
         }
     }
 
-    DropdownMenu(
+    GlassContextMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = Modifier.widthIn(min = 224.dp, max = 264.dp),
-        shape = RoundedCornerShape(CornerRadiusPill),
-        containerColor = SurfaceModalOled,
-        border = BorderStroke(1.dp, GlassHairline),
-        shadowElevation = 14.dp
+        accentColor = accent
     ) {
         // Compact header
         Column(
@@ -163,7 +162,7 @@ fun FileContextMenuPopup(
             )
         }
 
-        MenuPopupDivider()
+        GlassMenuDivider()
 
         when {
             file.isDir -> {
@@ -203,6 +202,14 @@ fun FileContextMenuPopup(
                     tint = TextSlateLight,
                     onClick = { onDismissRequest(); onOpenExternal() }
                 )
+                if (onRefreshImdb != null) {
+                    ContextMenuRow(
+                        icon = Icons.Default.Refresh,
+                        label = "Refresh IMDb Cache",
+                        tint = TextSlateLight,
+                        onClick = { onDismissRequest(); onRefreshImdb() }
+                    )
+                }
             }
             file.isAudio -> {
                 ContextMenuRow(
@@ -217,6 +224,14 @@ fun FileContextMenuPopup(
                     tint = TextSlateLight,
                     onClick = { onDismissRequest(); onOpenExternal() }
                 )
+                if (onRefreshImdb != null) {
+                    ContextMenuRow(
+                        icon = Icons.Default.Refresh,
+                        label = "Refresh IMDb Cache",
+                        tint = TextSlateLight,
+                        onClick = { onDismissRequest(); onRefreshImdb() }
+                    )
+                }
             }
             file.isImage -> {
                 ContextMenuRow(
@@ -236,7 +251,7 @@ fun FileContextMenuPopup(
             }
         }
 
-        MenuPopupDivider()
+        GlassMenuDivider()
 
         ContextMenuRow(
             icon = if (isSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
@@ -246,7 +261,7 @@ fun FileContextMenuPopup(
         )
 
         if (file.isDir) {
-            MenuPopupDivider()
+            GlassMenuDivider()
             val rowHoverSource = remember { MutableInteractionSource() }
             val rowHovered by rowHoverSource.collectIsHoveredAsState()
             LaunchedEffect(rowHovered) {
@@ -316,7 +331,7 @@ fun FileContextMenuPopup(
                 )
             }
         } else {
-            MenuPopupDivider()
+            GlassMenuDivider()
             ContextMenuRow(
                 icon = Icons.Default.Download,
                 label = "Download...",
@@ -346,7 +361,7 @@ fun FileContextMenuPopup(
             onClick = { onDismissRequest(); onCopyPath() }
         )
 
-        MenuPopupDivider()
+        GlassMenuDivider()
 
         ContextMenuRow(
             icon = Icons.Default.Tune,
@@ -489,15 +504,4 @@ private fun ContextMenuRow(
             )
         }
     }
-}
-
-@Composable
-private fun MenuPopupDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .height(0.75.dp)
-            .background(GlassDividerSubtle)
-    )
 }

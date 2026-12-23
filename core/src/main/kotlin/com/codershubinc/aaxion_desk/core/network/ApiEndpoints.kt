@@ -130,7 +130,15 @@ object ApiEndpoints {
     }
 
     // ==========================================
-    // External Metadata Providers (OMDB)
+    // IMDb / OMDb Metadata Cache (Server-Managed)
+    // ==========================================
+    object IMDB {
+        const val CACHE = "/api/v1/imdb/cache"
+        const val CACHE_CUSTOM = "/api/v1/imdb/cache/custom"
+    }
+
+    // ==========================================
+    // External Metadata Providers (OMDB host allowlist)
     // ==========================================
     object OMDB {
         const val HOST = "omdbapi.com"

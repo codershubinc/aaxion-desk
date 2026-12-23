@@ -14,6 +14,10 @@ data class OmdbMediaItem(
     val runtime: String = "",
     val director: String = "",
     val actors: String = "",
+    val rated: String = "",
+    val released: String = "",
+    val imdbVotes: String = "",
+    val isCustom: Boolean = false,
     val lastUpdatedTs: Long = System.currentTimeMillis()
 ) {
     val isNotFound: Boolean
