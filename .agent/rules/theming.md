@@ -70,9 +70,12 @@ Never write `RoundedCornerShape(<number>.dp)` or `RoundedCornerShape(50)` outsid
 
 1. **Zero Hardcoded Hex Colors:** Never use `Color(0x...)` outside `ui/theme/Color.kt`.
 2. **Zero Hardcoded Corner Radii:** Never use `RoundedCornerShape(<number>.dp)` or `RoundedCornerShape(50)` outside `ui/theme/Shape.kt`.
-3. **Zero Idle Infinite Animations:** Never leave `rememberInfiniteTransition` running on idle cards, equalizers, waveforms, or resting chrome. (Transient loading indicators/shimmers only.)
-4. **Artwork Aspect Ratio Constant:** Use `1.0f` consistently for square music artwork across grids, spotlights, mini-player, Top Tracks, and Immersive stage.
-5. **Pre-Open State Hydration:** Pass persistent toggle states synchronously on initial composition (`collectAsState(initial = ...)`) to prevent layout jumps or flicker.
+3. **Tokenized Spacing & Compact Layouts:** Group repeated paddings, gaps, border widths, and compact control sizes into screen/module spacing constants instead of scattering magic `dp` literals; fold related endpoints (like Fallback Tunnel) into the endpoints list and move infrequent URL/tunnel edits into `GlassDialog` popups rather than cluttering cards with permanent inputs.
+4. **Zero Idle Infinite Animations:** Never leave `rememberInfiniteTransition` running on idle cards, equalizers, waveforms, or resting chrome. (Transient loading indicators/shimmers only.)
+5. **Artwork Aspect Ratio Constant:** Use `1.0f` consistently for square music artwork across grids, spotlights, mini-player, Top Tracks, and Immersive stage.
+6. **Pre-Open State Hydration:** Pass persistent toggle states synchronously on initial composition (`collectAsState(initial = ...)`) to prevent layout jumps or flicker.
+
+See also modular rules in `.agents/rules/` (`theming.md`, `architecture-and-state.md`, `networking-and-telemetry.md`).
 
 ---
 
