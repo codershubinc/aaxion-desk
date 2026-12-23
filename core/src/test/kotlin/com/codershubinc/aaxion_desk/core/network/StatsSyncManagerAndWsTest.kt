@@ -386,6 +386,28 @@ class StatsSyncManagerAndWsTest {
         assertEquals("", videoDb.get("/Series/Dark.mkv")?.artworkHint)
         assertEquals("Dark S01E01", recent.recentItems.value.firstOrNull { it.rawPath == "/Series/Dark.mkv" }?.title)
         assertEquals("forbidden_read_only: Read-only token", wsClient.lastWsError.value)
+
+        // Volume Sync, Queue Cursor, Queue Action & self-sender filtering
+        val volSyncs = mutableListOf<com.codershubinc.aaxion_desk.core.model.RemoteVolumeSync>()
+        val queueActions = mutableListOf<com.codershubinc.aaxion_desk.core.model.RemoteQueueAction>()
+        val queueCursors = mutableListOf<com.codershubinc.aaxion_desk.core.model.RemoteQueueCursor>()
+        wsClient.onVolumeSync = { volSyncs.add(it) }
+        wsClient.onQueueAction = { queueActions.add(it) }
+        wsClient.onQueueCursor = { queueCursors.add(it) }
+
+        val localId = prefs.getOrCreateStatsDeviceId()
+        wsClient.handleIncomingMessage("""{"type":"VOLUME_SYNC","senderId":"$localId","action":"vol_set","volume":0.5}""")
+        wsClient.handleIncomingMessage("""{"type":"VOLUME_SYNC","senderId":"other-device","action":"vol_set","volume":0.75}""")
+        wsClient.handleIncomingMessage("""{"type":"QUEUE_CURSOR","senderId":"other-device","revision":3,"currentIndex":2,"positionMs":15000}""")
+        wsClient.handleIncomingMessage("""{"type":"COMMAND","senderId":"other-device","action":"queue_move","payload":{"fromIndex":1,"toIndex":0}}""")
+
+        assertEquals(1, volSyncs.size)
+        assertEquals("vol_set", volSyncs[0].action)
+        assertEquals(0.75f, volSyncs[0].volume)
+        assertEquals(1, queueCursors.size)
+        assertEquals(2, queueCursors[0].currentIndex)
+        assertEquals(1, queueActions.size)
+        assertEquals("queue_move", queueActions[0].action)
     }
 
     @Test

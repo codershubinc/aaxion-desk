@@ -244,6 +244,34 @@ class MusicQueueHandler {
         return moveQueueItem(fromIndex = index, toIndex = targetIdx)
     }
 
+    fun insertQueueItems(index: Int, items: List<AudioQueueItem>): QueueSnapshot {
+        if (items.isEmpty()) return snapshot
+        if (snapshot.queue.isEmpty()) {
+            return startQueue(items = items, startIndex = 0, allowInitialShuffle = false)
+        }
+        val safeIdx = index.coerceIn(0, snapshot.queue.size)
+        val updated = snapshot.queue.toMutableList().apply { addAll(safeIdx, items) }
+        val newCursor = if (safeIdx <= snapshot.queueIndex && snapshot.queueIndex >= 0) {
+            snapshot.queueIndex + items.size
+        } else {
+            snapshot.queueIndex
+        }
+        unshuffledQueue = if (!snapshot.isShuffle) updated else unshuffledQueue + items
+        snapshot = snapshot.copy(queue = updated, queueIndex = newCursor)
+        return snapshot
+    }
+
+    fun clearQueue(keepCurrent: Boolean): QueueSnapshot {
+        if (!keepCurrent || snapshot.activeTrack == null) {
+            clear()
+            return snapshot
+        }
+        val current = snapshot.activeTrack!!
+        unshuffledQueue = listOf(current)
+        snapshot = snapshot.copy(queue = listOf(current), queueIndex = 0)
+        return snapshot
+    }
+
     fun clear() {
         unshuffledQueue = emptyList()
         snapshot = QueueSnapshot()

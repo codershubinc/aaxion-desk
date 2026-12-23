@@ -4,6 +4,15 @@ import com.codershubinc.aaxion_desk.core.media.music.*
 import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
 import com.codershubinc.aaxion_desk.core.media.SavedAudioQueueSession
 import com.codershubinc.aaxion_desk.core.media.SavedAudioQueueTrack
+import com.codershubinc.aaxion_desk.core.model.RemoteQueueAction
+import com.codershubinc.aaxion_desk.core.model.RemoteQueueCursor
+import com.codershubinc.aaxion_desk.core.model.RemoteVolumeSync
+import com.codershubinc.aaxion_desk.core.model.SyncedAudioQueueDto
+import com.codershubinc.aaxion_desk.core.model.toSavedAudioQueueSession
+import com.google.gson.Gson
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import kotlin.math.roundToInt
 import com.codershubinc.aaxion_desk.platform.media.engine.AaxionMediaEngine
 import com.codershubinc.aaxion_desk.platform.media.engine.MediaPlaybackOwner
 import com.codershubinc.aaxion_desk.core.media.mediasession.DesktopMediaSessionManager
@@ -49,6 +58,8 @@ class MusicPlayerController(
 
     private var playJob: Job? = null
     private var progressJob: Job? = null
+    private var volumeDebounceJob: Job? = null
+    private val gson = Gson()
     private var autoAdvanceJob: Job? = null
     private var lastQueueProgressSyncAt: Long = 0L
     private var lastQueueCursorWsSentAt: Long = 0L
@@ -454,27 +465,215 @@ class MusicPlayerController(
         publishMediaSession()
     }
 
-    fun setVolume(percent: Int) {
+    fun setVolume(percent: Int, broadcastSync: Boolean = true) {
         mediaEngine.setVolume(percent)
+        val clampedPct = mediaEngine.volumePercent.value
         _uiState.update {
             it.copy(
-                volumePercent = mediaEngine.volumePercent.value,
+                volumePercent = clampedPct,
                 isMuted = mediaEngine.isMuted.value
             )
         }
         publishMediaSession()
+        if (broadcastSync) {
+            volumeDebounceJob?.cancel()
+            volumeDebounceJob = scope.launch {
+                delay(120L)
+                liveStatsWsClient?.sendVolumeSync(
+                    action = "vol_set",
+                    volume = clampedPct.coerceIn(0, 100) / 100f
+                )
+            }
+        }
     }
 
-    fun toggleMute() {
+    fun toggleMute(broadcastSync: Boolean = true) {
         mediaEngine.toggleMute()
+        val nowMuted = mediaEngine.isMuted.value
         _uiState.update {
             it.copy(
                 volumePercent = mediaEngine.volumePercent.value,
-                isMuted = mediaEngine.isMuted.value
+                isMuted = nowMuted
             )
         }
         publishMediaSession()
+        if (broadcastSync) {
+            liveStatsWsClient?.sendVolumeSync(
+                action = if (nowMuted) "vol_mute" else "vol_unmute",
+                muted = nowMuted
+            )
+        }
     }
+
+    fun handleRemoteVolumeSync(cmd: RemoteVolumeSync) {
+        when (cmd.action.lowercase()) {
+            "vol_set" -> {
+                val vol = cmd.volume ?: return
+                setVolume((vol.coerceIn(0f, 1f) * 100f).roundToInt(), broadcastSync = false)
+            }
+            "vol_inc" -> {
+                val current = _uiState.value.volumePercent / 100f
+                val next = (current + cmd.step.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                setVolume((next * 100f).roundToInt(), broadcastSync = false)
+            }
+            "vol_dec" -> {
+                val current = _uiState.value.volumePercent / 100f
+                val next = (current - cmd.step.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                setVolume((next * 100f).roundToInt(), broadcastSync = false)
+            }
+            "vol_mute" -> if (!_uiState.value.isMuted) toggleMute(broadcastSync = false)
+            "vol_unmute" -> if (_uiState.value.isMuted) toggleMute(broadcastSync = false)
+            "vol_toggle_mute" -> toggleMute(broadcastSync = false)
+        }
+    }
+
+    fun handleRemoteQueueReplace(dto: SyncedAudioQueueDto) {
+        val session = dto.toSavedAudioQueueSession()
+        if (session == null || session.items.isEmpty()) {
+            stop()
+            return
+        }
+        val items = session.items.map { track ->
+            AudioQueueItem(
+                id = track.id,
+                title = track.title,
+                artist = track.artist,
+                album = track.album,
+                subtitle = track.artist,
+                rawPath = track.rawPath,
+                streamUrl = track.rawPath,
+                artworkUrl = track.imagePath,
+                durationMs = track.durationMs,
+                imagePath = track.imagePath,
+                subsPath = track.subsPath,
+                ytUri = track.ytUri,
+                isLibraryTrack = track.isLibraryTrack
+            )
+        }
+        val snap = queueHandler.startQueue(
+            items = items,
+            startIndex = session.currentIndex.coerceIn(0, items.lastIndex),
+            shuffle = session.isShuffled,
+            repeat = false,
+            allowInitialShuffle = false
+        )
+        val target = snap.activeTrack ?: return
+        if (_uiState.value.isPlaying) {
+            startTrackPlayback(target, snap, initialPositionMs = session.positionMs, queueLabel = session.queueLabel.ifBlank { "Music Queue" })
+        } else {
+            _uiState.update {
+                it.copy(
+                    isActive = true,
+                    title = target.title,
+                    artist = target.artist,
+                    album = target.album,
+                    subtitle = target.subtitle,
+                    rawPath = target.rawPath,
+                    streamUrl = target.streamUrl,
+                    artworkUrl = target.artworkUrl,
+                    queueLabel = session.queueLabel.ifBlank { "Music Queue" },
+                    currentPositionMs = session.positionMs,
+                    durationMs = target.durationMs,
+                    queue = snap.queue,
+                    queueIndex = snap.queueIndex,
+                    isShuffle = snap.isShuffle,
+                    isRepeat = snap.isRepeat
+                )
+            }
+        }
+    }
+
+    fun handleRemoteQueueCursor(cursor: RemoteQueueCursor) {
+        val currentQueue = _uiState.value.queue
+        if (cursor.currentIndex !in currentQueue.indices) return
+        if (cursor.currentIndex == _uiState.value.queueIndex) return
+        val snap = queueHandler.selectIndex(cursor.currentIndex)
+        val target = snap.activeTrack ?: return
+        startTrackPlayback(target, snap, initialPositionMs = cursor.positionMs)
+    }
+
+    fun handleRemoteQueueAction(action: RemoteQueueAction) {
+        val payload = runCatching { JsonParser.parseString(action.payloadJson).asJsonObject }.getOrNull()
+            ?: JsonObject()
+        when (action.action.lowercase()) {
+            "queue_move" -> {
+                val fromIdx = payload.get("fromIndex")?.takeIf { it.isJsonPrimitive }?.asInt
+                val toIdx = payload.get("toIndex")?.takeIf { it.isJsonPrimitive }?.asInt
+                if (fromIdx != null && toIdx != null) {
+                    moveQueueItem(fromIdx, toIdx)
+                } else {
+                    val idx = payload.get("index")?.takeIf { it.isJsonPrimitive }?.asInt ?: return
+                    val dir = payload.get("direction")?.takeIf { it.isJsonPrimitive }?.asString?.lowercase()
+                    val targetIdx = when (dir) {
+                        "up" -> (idx - 1).coerceAtLeast(0)
+                        "down" -> (idx + 1).coerceAtMost(_uiState.value.queue.lastIndex.coerceAtLeast(0))
+                        else -> return
+                    }
+                    moveQueueItem(idx, targetIdx)
+                }
+            }
+            "queue_play_next" -> {
+                val trackEl = payload.get("track") ?: return
+                val item = parseQueueItem(trackEl) ?: return
+                enqueuePlayNext(item)
+            }
+            "queue_append" -> {
+                val tracksEl = payload.getAsJsonArray("tracks") ?: return
+                tracksEl.mapNotNull { parseQueueItem(it) }.forEach { enqueueAddToEnd(it) }
+            }
+            "queue_insert" -> {
+                val idx = payload.get("index")?.takeIf { it.isJsonPrimitive }?.asInt ?: return
+                val tracksEl = payload.getAsJsonArray("tracks") ?: return
+                val items = tracksEl.mapNotNull { parseQueueItem(it) }
+                if (items.isNotEmpty()) {
+                    val snap = queueHandler.insertQueueItems(idx, items)
+                    _uiState.update { it.copy(queue = snap.queue, queueIndex = snap.queueIndex) }
+                    saveFullQueueSession()
+                }
+            }
+            "queue_remove" -> {
+                val idx = payload.get("index")?.takeIf { it.isJsonPrimitive }?.asInt
+                if (idx != null) {
+                    removeQueueItem(idx)
+                } else {
+                    val itemId = payload.get("itemId")?.takeIf { it.isJsonPrimitive }?.asString ?: return
+                    val matchedIdx = _uiState.value.queue.indexOfFirst { it.id.toString() == itemId }
+                    if (matchedIdx >= 0) removeQueueItem(matchedIdx)
+                }
+            }
+            "queue_clear" -> {
+                val keepCurrent = payload.get("keepCurrent")?.takeIf { it.isJsonPrimitive }?.asBoolean == true
+                val snap = queueHandler.clearQueue(keepCurrent)
+                if (!keepCurrent || snap.queue.isEmpty()) {
+                    stop()
+                } else {
+                    _uiState.update { it.copy(queue = snap.queue, queueIndex = snap.queueIndex) }
+                    saveFullQueueSession()
+                }
+            }
+            "queue_jump" -> {
+                val idx = payload.get("index")?.takeIf { it.isJsonPrimitive }?.asInt
+                    ?: payload.get("itemId")?.takeIf { it.isJsonPrimitive }?.asString?.let { id ->
+                        _uiState.value.queue.indexOfFirst { it.id.toString() == id }.takeIf { it >= 0 }
+                    }
+                    ?: return
+                val snap = queueHandler.selectIndex(idx)
+                val target = snap.activeTrack ?: return
+                startTrackPlayback(target, snap, initialPositionMs = 0L)
+            }
+            "queue_shuffle" -> {
+                val enabled = payload.get("enabled")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: return
+                setShuffle(enabled)
+            }
+            "queue_repeat" -> {
+                val mode = payload.get("mode")?.takeIf { it.isJsonPrimitive }?.asString?.lowercase() ?: return
+                setRepeat(mode == "one" || mode == "all")
+            }
+        }
+    }
+
+    private fun parseQueueItem(el: com.google.gson.JsonElement): AudioQueueItem? =
+        runCatching { gson.fromJson(el, AudioQueueItem::class.java) }.getOrNull()
 
     fun setShuffle(enabled: Boolean) {
         val snap = queueHandler.setShuffle(enabled)
@@ -727,8 +926,12 @@ class MusicPlayerController(
                 if (trackerSnap != null && (trackerSnap.crossedPlayThreshold || trackerSnap.flushedToDb)) {
                     emitSessionDeltaAndTriggerSync(trackerSnap.toRecord(nowMsProvider()))
                 }
-                if (snap.isPlaying && !snap.isBuffering) {
-                    pushLiveTick(playbackStatus = "Playing", snapshot = trackerSnap, force = false)
+                if (!snap.isBuffering && snap.isActive) {
+                    pushLiveTick(
+                        playbackStatus = if (snap.isPlaying) "Playing" else "Paused",
+                        snapshot = trackerSnap,
+                        force = false
+                    )
                 }
                 persistQueueProgressNow(force = durationJustResolved)
                 publishMediaSession()

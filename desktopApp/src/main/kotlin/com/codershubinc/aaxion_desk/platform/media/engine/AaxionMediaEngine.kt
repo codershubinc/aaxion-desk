@@ -152,13 +152,19 @@ class AaxionMediaEngine {
         ensureInitialized() ?: return false
         val mp = mediaPlayer ?: return false
 
+        val mediaOptions = if (owner == MediaPlaybackOwner.MUSIC) {
+            arrayOf(":network-caching=400")
+        } else {
+            emptyArray()
+        }
+
         runCatching { mp.controls().stop() }
-        var started = runCatching { mp.media().play(streamUrl) }.getOrDefault(false)
+        var started = runCatching { mp.media().play(streamUrl, *mediaOptions) }.getOrDefault(false)
         if (!started) {
             delay(120L)
             if (_activeOwner.value != owner) return false
             runCatching { mp.controls().stop() }
-            started = runCatching { mp.media().play(streamUrl) }.getOrDefault(false)
+            started = runCatching { mp.media().play(streamUrl, *mediaOptions) }.getOrDefault(false)
         }
 
         if (!started) return false

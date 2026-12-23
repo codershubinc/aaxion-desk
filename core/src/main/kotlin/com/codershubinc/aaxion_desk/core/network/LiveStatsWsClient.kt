@@ -14,6 +14,10 @@ import com.codershubinc.aaxion_desk.core.model.PlaybackSyncItem
 import com.codershubinc.aaxion_desk.core.model.RemoteDailySummaryDto
 import com.codershubinc.aaxion_desk.core.model.RemoteNowPlayingState
 import com.codershubinc.aaxion_desk.core.model.RemotePlaybackCommand
+import com.codershubinc.aaxion_desk.core.model.RemoteQueueAction
+import com.codershubinc.aaxion_desk.core.model.RemoteQueueCursor
+import com.codershubinc.aaxion_desk.core.model.RemoteVolumeSync
+import com.codershubinc.aaxion_desk.core.model.SyncedAudioQueueDto
 import com.codershubinc.aaxion_desk.core.model.ServerMusicStatsSummary
 import com.codershubinc.aaxion_desk.core.model.sanitized
 import com.codershubinc.aaxion_desk.core.model.toSyncedQueueDto
@@ -82,6 +86,10 @@ class LiveStatsWsClient(
     private var activeSocket: WebSocket? = null
 
     var onRemoteCommand: ((RemotePlaybackCommand) -> Unit)? = null
+    var onVolumeSync: ((RemoteVolumeSync) -> Unit)? = null
+    var onQueueReplace: ((SyncedAudioQueueDto) -> Unit)? = null
+    var onQueueCursor: ((RemoteQueueCursor) -> Unit)? = null
+    var onQueueAction: ((RemoteQueueAction) -> Unit)? = null
 
     /**
      * Returns `true` if [rawPath] is currently open/playing locally, so inbound `RESUME_UPDATED`
@@ -365,6 +373,52 @@ class LiveStatsWsClient(
         return runCatching { sock.send(gson.toJson(payload)) }.getOrDefault(false)
     }
 
+    fun sendVolumeSync(
+        action: String,
+        volume: Float? = null,
+        step: Float? = null,
+        muted: Boolean? = null,
+        targetDeviceId: String? = null
+    ): Boolean {
+        val sock = activeSocket ?: return false
+        val payload = linkedMapOf<String, Any>(
+            "type" to "VOLUME_SYNC",
+            "senderId" to preferencesStore.getOrCreateStatsDeviceId(),
+            "action" to action
+        )
+        if (!targetDeviceId.isNullOrBlank()) {
+            payload["targetDeviceId"] = targetDeviceId
+        }
+        if (volume != null) {
+            payload["volume"] = volume.coerceIn(0f, 1f)
+        }
+        if (step != null) {
+            payload["step"] = step.coerceIn(0f, 1f)
+        }
+        if (muted != null) {
+            payload["muted"] = muted
+        }
+        return runCatching { sock.send(gson.toJson(payload)) }.getOrDefault(false)
+    }
+
+    fun sendQueueAction(
+        action: String,
+        payload: Map<String, Any?> = emptyMap(),
+        targetDeviceId: String? = null
+    ): Boolean {
+        val sock = activeSocket ?: return false
+        val frame = linkedMapOf<String, Any>(
+            "type" to "COMMAND",
+            "senderId" to preferencesStore.getOrCreateStatsDeviceId(),
+            "action" to action,
+            "payload" to payload
+        )
+        if (!targetDeviceId.isNullOrBlank()) {
+            frame["targetDeviceId"] = targetDeviceId
+        }
+        return runCatching { sock.send(gson.toJson(frame)) }.getOrDefault(false)
+    }
+
     fun sendQueueReplace(session: SavedAudioQueueSession, revision: Long): Boolean {
         val sock = activeSocket ?: return false
         if (session.items.isEmpty()) return false
@@ -405,6 +459,12 @@ class LiveStatsWsClient(
     internal fun handleIncomingMessage(rawJson: String) {
         val obj = runCatching { JsonParser.parseString(rawJson).asJsonObject }.getOrNull() ?: return
         val type = obj.stringOrEmpty("type").uppercase()
+        val localDeviceId = preferencesStore.getOrCreateStatsDeviceId()
+        val senderId = obj.stringOrEmpty("senderId").ifBlank { obj.stringOrEmpty("deviceId") }
+        val isSelfBroadcast = senderId.isNotBlank() && senderId == localDeviceId
+        if (isSelfBroadcast && type in setOf("VOLUME_SYNC", "QUEUE_REPLACE", "QUEUE_CURSOR", "QUEUE_ACTION", "COMMAND")) {
+            return
+        }
         when (type) {
             "HELLO_SNAPSHOT" -> {
                 val serverTimeMs = obj.longOrZero("serverTimeMs")
@@ -513,6 +573,50 @@ class LiveStatsWsClient(
                     }
                 }
             }
+            "VOLUME_SYNC" -> {
+                val action = obj.stringOrEmpty("action").lowercase()
+                if (action.isNotBlank()) {
+                    val vol = obj.get("volume")?.takeIf { it.isJsonPrimitive }?.asFloat
+                    val step = obj.get("step")?.takeIf { it.isJsonPrimitive }?.asFloat ?: 0.05f
+                    val muted = obj.get("muted")?.takeIf { it.isJsonPrimitive }?.asBoolean
+                    onVolumeSync?.invoke(
+                        RemoteVolumeSync(
+                            action = action,
+                            volume = vol,
+                            step = step,
+                            muted = muted
+                        )
+                    )
+                }
+            }
+            "QUEUE_REPLACE" -> {
+                val queueEl = obj.get("queue") ?: obj
+                val dto = runCatching { gson.fromJson(queueEl, SyncedAudioQueueDto::class.java) }.getOrNull()
+                if (dto != null) {
+                    onQueueReplace?.invoke(dto)
+                }
+            }
+            "QUEUE_CURSOR" -> {
+                val cursorIdx = obj.get("currentIndex")?.takeIf { it.isJsonPrimitive }?.asInt
+                    ?: obj.get("cursorIndex")?.takeIf { it.isJsonPrimitive }?.asInt
+                    ?: 0
+                onQueueCursor?.invoke(
+                    RemoteQueueCursor(
+                        revision = obj.longOrZero("revision"),
+                        currentIndex = cursorIdx.coerceAtLeast(0),
+                        positionMs = obj.longOrZero("positionMs").coerceAtLeast(0L),
+                        durationMs = obj.longOrZero("durationMs").coerceAtLeast(0L),
+                        isShuffled = obj.get("isShuffled")?.takeIf { it.isJsonPrimitive }?.asBoolean == true
+                    )
+                )
+            }
+            "QUEUE_ACTION" -> {
+                val action = obj.stringOrEmpty("action").lowercase()
+                if (action.isNotBlank()) {
+                    val payloadJson = obj.getAsJsonObject("payload")?.toString() ?: obj.toString()
+                    onQueueAction?.invoke(RemoteQueueAction(action = action, payloadJson = payloadJson))
+                }
+            }
             "COMMAND" -> {
                 val cmdName = obj.stringOrEmpty("command").ifBlank { obj.stringOrEmpty("action") }.lowercase()
                 val cmd = when (cmdName) {
@@ -524,6 +628,9 @@ class LiveStatsWsClient(
                 }
                 if (cmd != null) {
                     onRemoteCommand?.invoke(cmd)
+                } else if (cmdName.startsWith("queue_")) {
+                    val payloadJson = obj.getAsJsonObject("payload")?.toString() ?: obj.toString()
+                    onQueueAction?.invoke(RemoteQueueAction(action = cmdName, payloadJson = payloadJson))
                 }
             }
             "ERROR" -> {
