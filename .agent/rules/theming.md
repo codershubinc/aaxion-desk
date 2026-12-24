@@ -75,6 +75,11 @@ Never write `RoundedCornerShape(<number>.dp)` or `RoundedCornerShape(50)` outsid
 5. **Artwork Aspect Ratio Constant:** Use `1.0f` consistently for square music artwork across grids, spotlights, mini-player, Top Tracks, and Immersive stage.
 6. **Pre-Open State Hydration:** Pass persistent toggle states synchronously on initial composition (`collectAsState(initial = ...)`) to prevent layout jumps or flicker.
 
+### 6. Popups, Options Menus & Submenus (`Obsidian Flagship` Pattern)
+- **Opaque OLED Popups & Modals:** Never rely on translucent `elevatedPopupSurface` over video/artwork; use solid **`SurfaceModalOled`** + `CornerRadiusModal` + **`GlassBrushes.modalTopLitBorder()`**, an accented `28.dp` `CornerRadiusSmall` header icon badge, and `GlassPillIconButton(tint = TextSlateLight)` + `.pointerHand()`.
+- **Spec Lists & Compact Cards:** Put key-value technical/metadata rows inside **`InsetGroupedGlassCard`** with **`InsetGlassDivider`**, wrap pill rows in **`FlowRow`**, and size drawer/sheet media cards compactly for available space.
+- **Options Menus & Expandable Submenus:** Use `GlassContextMenu` + `GlassMenuDivider` for quick dropdowns; group rich option items inside **`InsetGroupedGlassCard`** / `ActionSectionCard` with `InsetGlassDivider`; and build submenus as inline `AnimatedVisibility` accordions inside the grouped card (triggered by a row with `JetBrainsMono` status pill + `ExpandLess`/`ExpandMore` chevron) or focused `GlassDialog` forms using `GlassButton` / `GlassTonalButton` actions.
+
 See also modular rules in `.agents/rules/` (`theming.md`, `architecture-and-state.md`, `networking-and-telemetry.md`).
 
 ---

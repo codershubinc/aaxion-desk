@@ -12,10 +12,23 @@ dist/
 .vscode/
 local.properties
 
-# Agent local scratch / machine-specific files (keep tracked .agent/*.md docs)
+# Agent local scratch, todos, plans & update docs (keep tracked .agents/RULE.md, .agents/rules/, .agent/rules/)
 .agent/scratch/
 .agent/tmp/
 .agent/*.local.*
+.agent/*todo*
+.agent/*to_be_implemented*
+.agent/*plan*
+.agent/*update*
+.agents/scratch/
+.agents/tmp/
+.agents/*.local.*
+.agents/*todo*
+.agents/*plan*
+.agents/*update*
+.agents/*progress*
+!.agents/RULE.md
+!.agents/rules/
 
 # Logs, crashes & OS artifacts
 *.log

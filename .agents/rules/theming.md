@@ -41,7 +41,25 @@ All UI components added or modified in `desktopApp/src/main/kotlin/com/codershub
 
 ---
 
-## 3. UI Simplification, Branding & Artwork Discipline
+## 3. Popups, Options Menus & Submenus (`Obsidian Flagship` Pattern)
+
+### 3.1 Popups, Player Overlays & Nested Spec Lists
+- **Opaque OLED Modal Surface:** Never rely on translucent gradients (`GlassBrushes.elevatedPopupSurface` starts at `10%` alpha over live frames) for popups or dialogs floating over video/artwork. Always use opaque **`SurfaceModalOled`** with `CornerRadiusModal` (or `CornerRadiusMedium` for compact popups) and **`GlassBrushes.modalTopLitBorder()`** (or `GlassBrushes.specularBorder(accentColor)` for active callouts).
+- **Standard Popup Header:** Use a `28.dp` tinted icon badge (`CornerRadiusSmall`, `accentColor.copy(alpha = 0.14f)` bg + `0.35f` border), `TextPrimary` `ModernSans` SemiBold title, and `GlassPillIconButton(tint = TextSlateLight)` + `.pointerHand()` for closing.
+- **Spec Lists Instead of Mini-Boxes:** Group key-value metadata/telemetry rows inside **`InsetGroupedGlassCard(cornerRadius = CornerRadiusMedium)`** separated by **`InsetGlassDivider(startIndent = 12.dp)`** (`ModernSans` `TextSecondary` labels, `JetBrainsMono` `TextPrimary`/`TextSlateLight` values). Wrap tag/codec pills in **`FlowRow`** so narrow windows never clip horizontally.
+- **Space-Aware Drawer/Sheet Cards:** In constrained side drawers/sheets, size movie/media list cards compactly for the viewport rather than reusing full-bleed wall poster dimensions.
+
+### 3.2 How to Build Options Menus & Expandable Submenus
+- **Lightweight Context Menus:** Always use **`GlassContextMenu(...)`** + **`GlassMenuDivider()`** (`Surface2` + `GlassBrushes.specularBorder(...)` + `CornerRadiusPill`, every clickable item with `.pointerHand()`). Never use raw Material3 `DropdownMenu`.
+- **Rich Options Modals & Submenus:**
+  - Host inside `SurfaceModalOled` + `GlassBrushes.modalTopLitBorder()` + `CornerRadiusModal` (`GlassDialog` or anchored modal box).
+  - Group menu actions inside **`InsetGroupedGlassCard`** / `ActionSectionCard` separated by **`InsetGlassDivider`** (`startIndent = 12.dp–14.dp`), with leading tinted icon badges, `TextPrimary` `ModernSans` labels, optional `TextSecondary` subtitles, and `.pointerHand()`.
+  - Trigger expandable inline submenus cleanly from a grouped row (leading icon + label + live `JetBrainsMono` status pill + trailing `ExpandLess`/`ExpandMore` chevron), revealing submenu controls inside the **same card** below an `InsetGlassDivider` via `AnimatedVisibility`, or opening a focused `GlassDialog` for multi-field forms (e.g., custom IMDb ID, manual server/tunnel URL).
+  - Use **`GlassButton` / `GlassTonalButton`** (`accentColor = LocalAccentColor.current`) for submenu actions — never bespoke clickable boxes.
+
+---
+
+## 4. UI Simplification, Branding & Artwork Discipline
 
 - **Eliminate Visual Clutter & Repetition:** Do not repeat server-name prefixes across every route/endpoint row; fold related routes cleanly (e.g., Fallback Tunnel row inside Endpoints & Routes with a Settings dialog trigger) and move infrequent manual URL / tunnel editing inputs into `GlassDialog` popups instead of permanently occupying screen height.
 - **Zero Idle Infinite Animations:** Never leave `rememberInfiniteTransition` running on idle cards, waveforms, or resting chrome (transient loaders/shimmers only).
