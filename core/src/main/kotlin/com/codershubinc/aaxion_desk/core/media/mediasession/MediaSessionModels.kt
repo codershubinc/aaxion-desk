@@ -13,6 +13,7 @@ data class MediaSessionMetadata(
     val isPlaying: Boolean = false,
     val speed: Float = 1.0f,
     val trackId: String = "",
+    val aaxionTrackId: Long? = null,
     val isActive: Boolean = true,
     val volumeFraction: Double = 1.0,
     val canGoNext: Boolean = false,

@@ -122,6 +122,7 @@ class DesktopMediaSessionManagerTest {
                     artworkUrl = artUrl,
                     isPlaying = true,
                     trackId = "/Movies/Dune.mkv",
+                    aaxionTrackId = 1042L,
                     canGoNext = true,
                     canGoPrevious = true
                 )
@@ -165,6 +166,8 @@ class DesktopMediaSessionManagerTest {
             assertEquals("playerctl failed: $outPlayerctl", 0, exitPlayerctl)
             assertTrue("playerctl missing xesam:title: $outPlayerctl", outPlayerctl.contains("xesam:title"))
             assertTrue("playerctl missing mpris:artUrl: $outPlayerctl", outPlayerctl.contains("mpris:artUrl"))
+            assertTrue("playerctl missing numeric mpris:trackid: $outPlayerctl", outPlayerctl.contains("/org/aaxion_desk/track/1042"))
+            assertTrue("playerctl missing aaxion:trackId: $outPlayerctl", outPlayerctl.contains("aaxion:trackId") && outPlayerctl.contains("1042"))
         } finally {
             manager.release()
         }

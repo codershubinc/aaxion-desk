@@ -1023,6 +1023,7 @@ class MusicPlayerController(
                 isPlaying = state.isPlaying,
                 speed = state.playbackSpeed,
                 trackId = state.rawPath.ifBlank { state.title },
+                aaxionTrackId = state.trackId?.takeIf { it > 0L },
                 isActive = true,
                 volumeFraction = volFraction,
                 canGoNext = state.hasNext || state.queue.size > 1,

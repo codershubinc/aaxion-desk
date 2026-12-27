@@ -229,7 +229,7 @@ internal class LinuxMprisMediaSessionBackend(
         val metadataKey = if (metadata == null || !metadata.isActive) {
             "NONE"
         } else {
-            "${metadata.trackId}|${metadata.title}|${metadata.subtitle}|${metadata.album}|${metadata.durationMs}|$artKey"
+            "${metadata.trackId}|${metadata.aaxionTrackId ?: 0L}|${metadata.title}|${metadata.subtitle}|${metadata.album}|${metadata.durationMs}|$artKey"
         }
         if (metadataKey != lastMetadataKey) {
             lastMetadataKey = metadataKey
@@ -338,8 +338,16 @@ internal class LinuxMprisMediaSessionBackend(
             emptyMap()
         } else {
             linkedMapOf<String, Variant<*>>().apply {
-                val trackObj = toSafeTrackObjectPath(metadata.trackId.ifBlank { metadata.title })
+                val numericTrackId = metadata.aaxionTrackId?.takeIf { it > 0L }
+                val trackObj = if (numericTrackId != null) {
+                    DBusPath("/org/aaxion_desk/track/$numericTrackId")
+                } else {
+                    toSafeTrackObjectPath(metadata.trackId.ifBlank { metadata.title })
+                }
                 put("mpris:trackid", Variant(trackObj, "o"))
+                if (numericTrackId != null) {
+                    put("aaxion:trackId", Variant(numericTrackId, "x"))
+                }
                 if (durationUs > 0L) {
                     put("mpris:length", Variant(durationUs, "x"))
                 }
