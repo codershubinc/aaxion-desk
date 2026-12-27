@@ -22,9 +22,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.PlaybackSpeed
 import com.codershubinc.aaxion_desk.ui.components.GlassPillIconButton
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.*
-import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
-import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSearchPill
 
 /**
  * Modal dialog for selecting video playback rate / speed, styled with Aaxion's glass theme.
@@ -36,7 +35,7 @@ fun PlaybackSpeedDialog(
     onDismiss: () -> Unit,
     accentColor: Color = LocalAccentColor.current
 ) {
-    val dialogShape = RoundedCornerShape(CornerRadiusSearchPill)
+    val dialogShape = RoundedCornerShape(CornerRadiusModal)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -44,11 +43,11 @@ fun PlaybackSpeedDialog(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.88f)
+                .widthIn(min = 320.dp, max = 380.dp)
                 .clip(dialogShape)
-                .background(GlassBrushes.elevatedPopupSurface(accentColor))
-                .border(1.dp, GlassBrushes.specularBorder(accentColor.copy(alpha = 0.35f)), dialogShape)
-                .padding(20.dp)
+                .background(SurfaceModalOled)
+                .border(1.dp, GlassBrushes.specularBorder(accentColor), dialogShape)
+                .padding(18.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Header
@@ -59,19 +58,29 @@ fun PlaybackSpeedDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Speed,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(CornerRadiusSmall))
+                                .background(accentColor.copy(alpha = 0.14f))
+                                .border(0.8.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusSmall)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Speed,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                         Text(
                             text = "Playback Speed",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
+                            color = TextPrimary,
+                            fontSize = 15.sp,
+                            fontFamily = ModernSans,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
@@ -79,9 +88,9 @@ fun PlaybackSpeedDialog(
                         onClick = onDismiss,
                         icon = Icons.Default.Close,
                         contentDescription = "Close dialog",
-                        size = 30.dp,
-                        iconSize = 16.dp,
-                        tint = Color.White
+                        size = 28.dp,
+                        iconSize = 14.dp,
+                        tint = TextSlateLight
                     )
                 }
 
@@ -140,26 +149,29 @@ private fun SpeedChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val shape = RoundedCornerShape(CornerRadiusMedium)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(CornerRadiusPill))
+            .clip(shape)
             .background(
-                if (isSelected) accentColor.copy(alpha = 0.20f)
-                else Surface2
+                if (isSelected) accentColor.copy(alpha = 0.16f)
+                else GlassSurfaceTint
             )
             .border(
-                width = if (isSelected) 1.dp else 0.5.dp,
+                width = 1.dp,
                 brush = GlassBrushes.specularBorder(if (isSelected) accentColor else null),
-                shape = RoundedCornerShape(CornerRadiusPill)
+                shape = shape
             )
+            .pointerHand()
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = if (isSelected) accentColor else Color.White,
-            fontSize = 13.5.sp,
+            color = if (isSelected) accentColor else TextSlateLight,
+            fontSize = 13.sp,
+            fontFamily = JetBrainsMono,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
         )
     }

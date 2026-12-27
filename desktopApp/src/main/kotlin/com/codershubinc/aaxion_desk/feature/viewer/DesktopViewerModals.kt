@@ -1,5 +1,8 @@
 package com.codershubinc.aaxion_desk.feature.viewer
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -11,14 +14,19 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,19 +49,23 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -89,6 +101,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,24 +128,37 @@ import com.codershubinc.aaxion_desk.ui.components.AaxionTooltip
 import com.codershubinc.aaxion_desk.platform.DesktopPlatformActions
 import com.codershubinc.aaxion_desk.ui.components.GlassPillIconButton
 import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
+import com.codershubinc.aaxion_desk.ui.components.InsetGlassDivider
+import com.codershubinc.aaxion_desk.ui.components.InsetGroupedGlassCard
 import com.codershubinc.aaxion_desk.ui.components.RemoteImage
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.AaxionBg
 import com.codershubinc.aaxion_desk.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.AccentAmber
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusModal
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSearchPill
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusTiny
 import com.codershubinc.aaxion_desk.ui.theme.GlassBrushes
 import com.codershubinc.aaxion_desk.ui.theme.GlassHairline
+import com.codershubinc.aaxion_desk.ui.theme.GlassSurfaceTint
+import com.codershubinc.aaxion_desk.ui.theme.GlassTonalBorder
+import com.codershubinc.aaxion_desk.ui.theme.GlassTonalFill
+import com.codershubinc.aaxion_desk.ui.theme.ImdbGold
 import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_desk.ui.theme.LocalAccentColor
+import com.codershubinc.aaxion_desk.ui.theme.MediaPosterBg
+import com.codershubinc.aaxion_desk.ui.theme.ModernSans
 import com.codershubinc.aaxion_desk.ui.theme.MonoSmall
 import com.codershubinc.aaxion_desk.ui.theme.Surface1
 import com.codershubinc.aaxion_desk.ui.theme.Surface2
 import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
 import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
+import com.codershubinc.aaxion_desk.ui.theme.TextSlateLight
 import com.codershubinc.aaxion_desk.ui.theme.TextTertiary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -608,8 +634,10 @@ fun DesktopVideoPlayerOverlay(
 ) {
     val uiState by controller.uiState.collectAsState()
     val frame by controller.videoFrame.collectAsState()
+    val accentColor = LocalAccentColor.current
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showTrackDialog by remember { mutableStateOf(false) }
+    var showMediaDetailsPopup by remember { mutableStateOf(false) }
     var interactionPulse by remember { mutableStateOf(0) }
 
     LaunchedEffect(
@@ -618,12 +646,14 @@ fun DesktopVideoPlayerOverlay(
         uiState.isPlaying,
         showSpeedDialog,
         showTrackDialog,
+        showMediaDetailsPopup,
         uiState.errorMessage
     ) {
         if (uiState.areControlsVisible &&
             uiState.isPlaying &&
             !showSpeedDialog &&
             !showTrackDialog &&
+            !showMediaDetailsPopup &&
             uiState.errorMessage == null
         ) {
             kotlinx.coroutines.delay(3500L)
@@ -676,22 +706,75 @@ fun DesktopVideoPlayerOverlay(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit
             )
-        } else {
+        }
+
+        // Centered Buffering / Reconnecting / Timeout-Retry HUD (works over black canvas OR frozen frame)
+        if (uiState.errorMessage != null) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (uiState.errorMessage != null) {
-                        Text(uiState.errorMessage!!, color = AaxionDanger, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                val cardShape = RoundedCornerShape(CornerRadiusMedium)
+                Column(
+                    modifier = Modifier
+                        .widthIn(min = 300.dp, max = 420.dp)
+                        .clip(cardShape)
+                        .background(SurfaceModalOled.copy(alpha = 0.94f))
+                        .border(1.dp, AaxionDanger.copy(alpha = 0.45f), cardShape)
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.WifiOff,
+                            contentDescription = "Connection lost",
+                            tint = AaxionDanger,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = uiState.errorMessage!!,
+                            color = TextPrimary,
+                            fontSize = 13.5.sp,
+                            fontFamily = ModernSans,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         GlassTonalButton(
-                            text = "Open in External Player",
-                            icon = Icons.AutoMirrored.Filled.Launch,
-                            accentColor = AccentAmber,
+                            text = "Reload / Try Again",
+                            icon = Icons.Default.Refresh,
+                            accentColor = accentColor,
                             isPrimary = true,
+                            onClick = { controller.retryPlayback() }
+                        )
+                        GlassTonalButton(
+                            text = "Open External",
+                            icon = Icons.AutoMirrored.Filled.Launch,
+                            accentColor = TextSecondary,
                             onClick = { DesktopPlatformActions.openUrl(streamUrl) }
                         )
-                    } else {
-                        CircularProgressIndicator(color = AccentAmber)
-                        Text("Loading ${uiState.title}...", color = TextSecondary, fontSize = 13.sp)
                     }
+                }
+            }
+        } else if (currentFrame == null || (uiState.isBuffering && uiState.isRecoveringConnection)) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator(color = accentColor)
+                    Text(
+                        text = if (uiState.isRecoveringConnection) {
+                            "Connection interrupted, retrying..."
+                        } else {
+                            "Loading ${uiState.title}..."
+                        },
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        fontFamily = ModernSans
+                    )
                 }
             }
         }
@@ -734,6 +817,17 @@ fun DesktopVideoPlayerOverlay(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassPillIconButton(
+                        onClick = {
+                            val opening = !showMediaDetailsPopup
+                            showMediaDetailsPopup = opening
+                            if (opening) controller.refreshTechnicalDetails()
+                        },
+                        icon = Icons.Default.Info,
+                        contentDescription = "Media Details",
+                        tooltip = "Media & Stream Specs",
+                        accentHighlight = if (showMediaDetailsPopup) accentColor else null
+                    )
                     GlassPillIconButton(
                         onClick = onToggleFullscreen,
                         icon = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
@@ -822,11 +916,20 @@ fun DesktopVideoPlayerOverlay(
                             tooltip = "Back 10s (←)"
                         )
                         AaxionTooltip(text = "Play / Pause (Space)") {
+                            val playCorner by animateDpAsState(
+                                targetValue = if (uiState.isPlaying) CornerRadiusSearchPill else CornerRadiusPill,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                label = "desktop_video_play_corner"
+                            )
+                            val playShape = RoundedCornerShape(playCorner)
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(AccentAmber)
+                                    .clip(playShape)
+                                    .background(accentColor)
                                     .pointerHand()
                                     .clickable { controller.togglePlayPause() },
                                 contentAlignment = Alignment.Center
@@ -863,6 +966,26 @@ fun DesktopVideoPlayerOverlay(
         }
     }
 
+    if (showMediaDetailsPopup) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { showMediaDetailsPopup = false }
+                )
+                .padding(top = 68.dp, start = 24.dp, end = 24.dp),
+            contentAlignment = Alignment.TopEnd
+        ) {
+            DesktopMediaDetailsPopup(
+                state = uiState,
+                accentColor = accentColor,
+                onDismiss = { showMediaDetailsPopup = false }
+            )
+        }
+    }
+
     if (showSpeedDialog) {
         PlaybackSpeedDialog(
             currentSpeed = uiState.playbackSpeed,
@@ -886,6 +1009,343 @@ fun DesktopVideoPlayerOverlay(
             onAdjustAudioDelay = { delta -> controller.adjustAudioDelay(uiState.audioDelayUs + delta) },
             onAdjustSubtitleDelay = { delta -> controller.adjustSubtitleDelay(uiState.subtitleDelayUs + delta) },
             onDismiss = { showTrackDialog = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DesktopMediaDetailsPopup(
+    state: com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.VlcPlayerState,
+    accentColor: Color,
+    onDismiss: () -> Unit
+) {
+    val popupShape = RoundedCornerShape(CornerRadiusModal)
+    val omdb = state.omdbItem
+    val poster = state.curatedPosterUrl ?: omdb?.posterUrl?.takeIf { omdb.hasPoster }
+    val tech = state.technicalDetails
+
+    Box(
+        modifier = Modifier
+            .widthIn(min = 340.dp, max = 440.dp)
+            .clip(popupShape)
+            .background(SurfaceModalOled)
+            .border(1.dp, GlassBrushes.specularBorder(accentColor), popupShape)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+            .padding(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 520.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(CornerRadiusSmall))
+                            .background(accentColor.copy(alpha = 0.14f))
+                            .border(0.8.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusSmall)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    Text(
+                        text = "Media Details",
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                GlassPillIconButton(
+                    onClick = onDismiss,
+                    icon = Icons.Default.Close,
+                    contentDescription = "Close",
+                    size = 28.dp,
+                    iconSize = 14.dp,
+                    tint = TextSlateLight
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                if (!poster.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 68.dp, height = 100.dp)
+                            .clip(RoundedCornerShape(CornerRadiusSmall))
+                            .background(MediaPosterBg)
+                            .border(1.dp, GlassHairline, RoundedCornerShape(CornerRadiusSmall))
+                    ) {
+                        RemoteImage(
+                            url = poster,
+                            contentDescription = state.title,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = state.title,
+                        color = TextPrimary,
+                        fontSize = 14.5.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 19.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    val hasMetaRow = !state.curatedRating.isNullOrBlank() ||
+                        !omdb?.year.isNullOrBlank() ||
+                        (!omdb?.runtime.isNullOrBlank() && omdb?.runtime != "N/A")
+                    if (hasMetaRow) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (!state.curatedRating.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(CornerRadiusTiny))
+                                        .background(ImdbGold.copy(alpha = 0.16f))
+                                        .border(0.6.dp, ImdbGold.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusTiny))
+                                        .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                ) {
+                                    Text(
+                                        text = state.curatedRating!!,
+                                        color = ImdbGold,
+                                        fontSize = 9.5.sp,
+                                        fontFamily = JetBrainsMono,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (!omdb?.year.isNullOrBlank()) {
+                                Text(omdb!!.year, color = TextSecondary, fontSize = 11.sp, fontFamily = JetBrainsMono)
+                            }
+                            if (!omdb?.runtime.isNullOrBlank() && omdb!!.runtime != "N/A") {
+                                Text("•", color = TextTertiary, fontSize = 10.sp)
+                                Text(omdb!!.runtime, color = TextSecondary, fontSize = 11.sp, fontFamily = ModernSans)
+                            }
+                        }
+                    }
+
+                    if (!omdb?.genre.isNullOrBlank() && omdb!!.genre != "N/A") {
+                        Text(
+                            text = omdb!!.genre,
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = ModernSans,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    val chips = listOfNotNull(
+                        tech.qualityLabel.takeIf { it.isNotBlank() },
+                        tech.videoCodec.takeIf { it.isNotBlank() },
+                        tech.fpsText.takeIf { it.isNotBlank() },
+                        tech.container.takeIf { it.isNotBlank() }
+                    )
+                    if (chips.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            chips.forEachIndexed { idx, chip ->
+                                val isPrimary = idx == 0 && tech.qualityLabel.isNotBlank()
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(CornerRadiusTiny))
+                                        .background(if (isPrimary) accentColor.copy(alpha = 0.16f) else GlassTonalFill)
+                                        .border(
+                                            0.6.dp,
+                                            if (isPrimary) accentColor.copy(alpha = 0.42f) else GlassTonalBorder,
+                                            RoundedCornerShape(CornerRadiusTiny)
+                                        )
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = chip,
+                                        color = if (isPrimary) accentColor else TextSlateLight,
+                                        fontSize = 9.5.sp,
+                                        fontFamily = JetBrainsMono,
+                                        fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!omdb?.plot.isNullOrBlank() && omdb!!.plot != "N/A") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "SYNOPSIS",
+                        color = TextTertiary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = JetBrainsMono,
+                        letterSpacing = 0.9.sp,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    )
+                    InsetGroupedGlassCard(cornerRadius = CornerRadiusMedium) {
+                        Text(
+                            text = omdb!!.plot,
+                            color = TextSlateLight,
+                            fontSize = 11.5.sp,
+                            fontFamily = ModernSans,
+                            lineHeight = 16.5.sp,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+
+            val videoDetail = listOfNotNull(
+                tech.resolutionText.takeIf { it.isNotBlank() },
+                tech.videoCodec.takeIf { it.isNotBlank() },
+                tech.fpsText.takeIf { it.isNotBlank() }
+            ).joinToString(" · ").ifBlank { "—" }
+
+            val bitrateValue = listOfNotNull(
+                tech.avgBitrateText.takeIf { it.isNotBlank() }?.let { "Avg $it" },
+                tech.videoBitrateText.takeIf { it.isNotBlank() }?.let { "Video $it" }
+            ).joinToString(" · ").ifBlank { "—" }
+
+            val sizeAndFormat = listOfNotNull(
+                tech.fileSizeText.takeIf { it.isNotBlank() },
+                tech.container.takeIf { it.isNotBlank() }
+            ).joinToString(" · ").ifBlank { "—" }
+
+            val audioDetail = listOfNotNull(
+                tech.audioCodec.takeIf { it.isNotBlank() },
+                tech.audioChannelsText.takeIf { it.isNotBlank() },
+                tech.audioSampleRateText.takeIf { it.isNotBlank() },
+                tech.audioBitrateText.takeIf { it.isNotBlank() }
+            ).joinToString(" · ").ifBlank { "—" }
+
+            val durationText = if (state.durationMs > 0L) TimeFormatHelper.formatDuration(state.durationMs) else "—"
+            val playbackSummary = buildString {
+                append(durationText)
+                if (state.playbackSpeed != 1.0f) append(" · ${state.playbackSpeed}x")
+                if (tech.droppedFrames > 0) append(" · ${tech.droppedFrames} dropped")
+            }
+            val tracksSummary = "${state.audioTracks.size} Audio · ${state.subtitleTracks.size} Sub"
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "STREAM & FILE SPECS",
+                    color = TextTertiary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = JetBrainsMono,
+                    letterSpacing = 0.9.sp,
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                )
+                InsetGroupedGlassCard(cornerRadius = CornerRadiusMedium) {
+                    DesktopMediaSpecRow("Video", videoDetail, valueColor = TextPrimary)
+                    InsetGlassDivider(startIndent = 12.dp)
+                    DesktopMediaSpecRow("Bitrate", bitrateValue, valueColor = accentColor)
+                    InsetGlassDivider(startIndent = 12.dp)
+                    DesktopMediaSpecRow("Audio", audioDetail)
+                    InsetGlassDivider(startIndent = 12.dp)
+                    DesktopMediaSpecRow("Size & Format", sizeAndFormat)
+                    InsetGlassDivider(startIndent = 12.dp)
+                    DesktopMediaSpecRow("Playback", "$playbackSummary · $tracksSummary")
+                    if (tech.filename.isNotBlank()) {
+                        InsetGlassDivider(startIndent = 12.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "SOURCE FILE",
+                                color = TextTertiary,
+                                fontSize = 9.sp,
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.6.sp
+                            )
+                            Text(
+                                text = tech.filename,
+                                color = TextSlateLight,
+                                fontSize = 11.sp,
+                                fontFamily = JetBrainsMono,
+                                lineHeight = 15.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DesktopMediaSpecRow(
+    label: String,
+    value: String,
+    valueColor: Color = TextSlateLight
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            color = TextSecondary,
+            fontSize = 11.sp,
+            fontFamily = ModernSans,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = value,
+            color = valueColor,
+            fontSize = 11.sp,
+            fontFamily = JetBrainsMono,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.End,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
     }
 }

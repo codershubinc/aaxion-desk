@@ -24,8 +24,9 @@ import com.codershubinc.aaxion_desk.core.network.buildStreamUrl
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.AspectRatio
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.EpisodeItem
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.PlaybackSpeed
-import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.VlcPlayerState
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TrackPreferenceManager
+import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.VlcPlayerState
+import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TimeFormatHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -93,6 +94,10 @@ class VideoPlayerController(
     private var progressJob: Job? = null
     private var upNextJob: Job? = null
     private var siblingDiscoveryJob: Job? = null
+    private var connectionTimeoutJob: Job? = null
+    private var lastKnownPositionMs: Long = 0L
+    private var autoRecoveryAttempted: Boolean = false
+    private var userPausedDuringRecovery: Boolean = false
     private var currentFile: FileItem? = null
     private var currentSiblingVideos: List<FileItem> = emptyList()
     private var currentStreamBuilder: ((FileItem) -> String)? = null
@@ -144,14 +149,28 @@ class VideoPlayerController(
         mediaEngine.registerListener(MediaPlaybackOwner.VIDEO, object : AaxionMediaEngine.SessionListener {
             override fun onPlaying(owner: MediaPlaybackOwner) {
                 if (!_isPlayerOpen.value) return
-                _uiState.update { it.copy(isPlaying = true, isBuffering = false, errorMessage = null) }
+                cancelConnectionTimeout()
+                autoRecoveryAttempted = false
+                userPausedDuringRecovery = false
+                _uiState.update {
+                    it.copy(
+                        isPlaying = true,
+                        isBuffering = false,
+                        isEnded = false,
+                        isRecoveringConnection = false,
+                        errorMessage = null
+                    )
+                }
                 refreshTracks()
+                refreshTechnicalDetails()
                 currentFile?.rawPath?.let { rawPath -> attachFirstSidecarSubtitle(rawPath) }
                 publishMediaSession()
             }
 
             override fun onPaused(owner: MediaPlaybackOwner) {
                 if (!_isPlayerOpen.value) return
+                userPausedDuringRecovery = true
+                cancelConnectionTimeout()
                 _uiState.update { it.copy(isPlaying = false, isBuffering = false) }
                 publishMediaSession()
                 saveCurrentProgress()
@@ -159,13 +178,51 @@ class VideoPlayerController(
 
             override fun onBuffering(owner: MediaPlaybackOwner, isBuffering: Boolean) {
                 if (!_isPlayerOpen.value) return
+                if (isBuffering && _uiState.value.isPlaying) {
+                    val savedPos = _uiState.value.currentPositionMs.coerceAtLeast(lastKnownPositionMs)
+                    val formatted = TimeFormatHelper.formatDuration(savedPos)
+                    startConnectionTimeout("Buffering timed out at $formatted. Click Reload to reconnect.")
+                } else if (!isBuffering && _uiState.value.isPlaying) {
+                    cancelConnectionTimeout()
+                }
                 _uiState.update { it.copy(isBuffering = isBuffering) }
             }
 
             override fun onFinished(owner: MediaPlaybackOwner) {
                 val currState = _uiState.value
                 if (!_isPlayerOpen.value) return
-                _uiState.update { it.copy(isPlaying = false, isBuffering = false, isEnded = true) }
+                val livePos = mediaEngine.currentTimeMs(currState.currentPositionMs)
+                    .coerceAtLeast(lastKnownPositionMs)
+                    .coerceAtLeast(0L)
+
+                if (!isGenuineCompletionPosition(livePos, currState.durationMs)) {
+                    saveCurrentProgress(forceSync = true, explicitPositionMs = livePos)
+                    _uiState.update {
+                        it.copy(
+                            isPlaying = false,
+                            isBuffering = true,
+                            isEnded = false,
+                            isRecoveringConnection = true,
+                            errorMessage = null,
+                            currentPositionMs = livePos,
+                            areControlsVisible = true
+                        )
+                    }
+                    publishMediaSession()
+                    val formatted = TimeFormatHelper.formatDuration(livePos)
+                    startConnectionTimeout("Stream connection dropped at $formatted. Check your network and try again.")
+                    return
+                }
+
+                cancelConnectionTimeout()
+                _uiState.update {
+                    it.copy(
+                        isPlaying = false,
+                        isBuffering = false,
+                        isEnded = true,
+                        isRecoveringConnection = false
+                    )
+                }
                 publishMediaSession()
                 saveCurrentProgress()
                 if (currState.hasNextEpisode && !currState.isUpNextDismissed && currentStreamBuilder != null) {
@@ -183,23 +240,152 @@ class VideoPlayerController(
 
             override fun onError(owner: MediaPlaybackOwner, message: String) {
                 if (!_isPlayerOpen.value) return
-                _uiState.update { it.copy(isPlaying = false, isBuffering = false, errorMessage = message) }
+                val savedPos = mediaEngine.currentTimeMs(_uiState.value.currentPositionMs)
+                    .coerceAtLeast(lastKnownPositionMs)
+                    .coerceAtLeast(0L)
+                saveCurrentProgress(forceSync = true, explicitPositionMs = savedPos)
+                _uiState.update {
+                    it.copy(
+                        isPlaying = false,
+                        isBuffering = true,
+                        isEnded = false,
+                        isRecoveringConnection = true,
+                        errorMessage = null,
+                        currentPositionMs = savedPos,
+                        areControlsVisible = true
+                    )
+                }
                 userSelectedAudioId = null
-        userSelectedSubtitleId = null
-        hasAutoAppliedAudio = false
-        hasAutoAppliedSubtitles = false
-        lastAutoCheckedSubCount = -1
-        mediaSessionManager?.clear()
+                userSelectedSubtitleId = null
+                hasAutoAppliedAudio = false
+                hasAutoAppliedSubtitles = false
+                lastAutoCheckedSubCount = -1
+                mediaSessionManager?.clear()
+                startConnectionTimeout("$message Click Reload to retry loading.")
             }
 
             override fun onVideoDimensionsChanged(width: Int, height: Int) {
                 _uiState.update { it.copy(videoWidth = width, videoHeight = height) }
+                refreshTechnicalDetails()
             }
 
             override fun onSessionYielded(previousOwner: MediaPlaybackOwner, newOwner: MediaPlaybackOwner) {
                 clearSessionState(stopEngine = false)
             }
         })
+    }
+
+    fun retryPlayback() {
+        cancelConnectionTimeout()
+        autoRecoveryAttempted = false
+        userPausedDuringRecovery = false
+        launchReloadFromCurrentPosition(startTimeoutGuard = true)
+    }
+
+    fun refreshTechnicalDetails() {
+        val file = currentFile ?: return
+        val snap = _uiState.value
+        val details = mediaEngine.readVideoTechnicalDetails(
+            rawPath = file.rawPath,
+            fileSize = file.size,
+            durationMs = snap.durationMs,
+            fallbackWidth = snap.videoWidth,
+            fallbackHeight = snap.videoHeight
+        )
+        _uiState.update { it.copy(technicalDetails = details) }
+    }
+
+    private fun resolveLatestStreamUrl(): String {
+        val file = currentFile ?: return _currentStreamUrl.value
+        val srv = tokenManager?.getServerUri()?.takeIf { it.isNotBlank() }
+        val tok = tokenManager?.getAccessToken().orEmpty()
+        return if (!srv.isNullOrBlank()) {
+            file.buildStreamUrl(srv, tok)
+        } else {
+            currentStreamBuilder?.invoke(file) ?: _currentStreamUrl.value
+        }
+    }
+
+    private fun launchReloadFromCurrentPosition(startTimeoutGuard: Boolean) {
+        val file = currentFile ?: return
+        val resumePos = _uiState.value.currentPositionMs
+            .coerceAtLeast(lastKnownPositionMs)
+            .coerceAtLeast(0L)
+        val refreshedUrl = resolveLatestStreamUrl()
+        if (refreshedUrl.isBlank()) return
+        _currentStreamUrl.value = refreshedUrl
+
+        _uiState.update {
+            it.copy(
+                isPlaying = false,
+                isBuffering = true,
+                isEnded = false,
+                isRecoveringConnection = true,
+                errorMessage = null,
+                areControlsVisible = true,
+                currentPositionMs = resumePos
+            )
+        }
+
+        playJob?.cancel()
+        playJob = scope.launch(Dispatchers.Default) {
+            val started = withContext(Dispatchers.IO) {
+                mediaEngine.playStream(
+                    owner = MediaPlaybackOwner.VIDEO,
+                    streamUrl = refreshedUrl,
+                    startPositionMs = resumePos,
+                    audioDelayUs = _uiState.value.audioDelayUs,
+                    subtitleDelayUs = _uiState.value.subtitleDelayUs
+                )
+            }
+            if (started) {
+                startVideoProgressMonitor(file, _uiState.value.title, currentIsSeries, null, null)
+            }
+        }
+
+        if (startTimeoutGuard) {
+            val formatted = TimeFormatHelper.formatDuration(resumePos)
+            startConnectionTimeout("Connection lost at $formatted. Check your network and try again.")
+        }
+    }
+
+    private fun startConnectionTimeout(timeoutMessage: String) {
+        if (connectionTimeoutJob?.isActive == true) return
+        connectionTimeoutJob = scope.launch {
+            if (!autoRecoveryAttempted) {
+                delay(3_500L)
+                val stillRecovering = _isPlayerOpen.value &&
+                    !userPausedDuringRecovery &&
+                    _uiState.value.isBuffering &&
+                    !_uiState.value.isPlaying &&
+                    !_uiState.value.isEnded
+                val serverPresent = !tokenManager?.getServerUri().isNullOrBlank()
+                if (stillRecovering && serverPresent) {
+                    autoRecoveryAttempted = true
+                    launchReloadFromCurrentPosition(startTimeoutGuard = false)
+                }
+                delay(6_500L)
+            } else {
+                delay(DESKTOP_STREAM_RECOVERY_TIMEOUT_MS)
+            }
+
+            if (_isPlayerOpen.value && !_uiState.value.isPlaying && !_uiState.value.isEnded) {
+                _uiState.update {
+                    it.copy(
+                        isBuffering = false,
+                        isPlaying = false,
+                        isRecoveringConnection = false,
+                        areControlsVisible = true,
+                        errorMessage = timeoutMessage
+                    )
+                }
+            }
+        }
+    }
+
+    private fun cancelConnectionTimeout() {
+        connectionTimeoutJob?.cancel()
+        connectionTimeoutJob = null
     }
 
     fun playVideo(
@@ -218,6 +404,9 @@ class VideoPlayerController(
         upNextJob?.cancel()
         siblingDiscoveryJob?.cancel()
         progressJob?.cancel()
+        cancelConnectionTimeout()
+        autoRecoveryAttempted = false
+        userPausedDuringRecovery = false
 
         mediaEngine.acquireSession(MediaPlaybackOwner.VIDEO)
         mediaSessionManager?.setCallbacks(mediaSessionCallbacks)
@@ -255,10 +444,16 @@ class VideoPlayerController(
         val savedAudioDelay = existingMeta?.audioDelayUs ?: 0L
         val savedSubDelay = existingMeta?.subtitleDelayUs ?: 0L
 
+        val startPosMs = if (resume && existingMeta != null && existingMeta.positionMs >= 5000L) existingMeta.positionMs else 0L
+        lastKnownPositionMs = startPosMs
+
         _uiState.value = VlcPlayerState(
             title = title,
+            curatedSubtitle = buildVideoSessionSubtitle(isSeries, season ?: MediaTitleParser.parse(file.name, isSeriesHint = isSeries).seasonNumber, null),
             rawPath = file.rawPath,
             fileSize = file.size,
+            currentPositionMs = startPosMs,
+            durationMs = existingMeta?.durationMs ?: 0L,
             isBuffering = true,
             isPlaying = false,
             volumePercent = mediaEngine.volumePercent.value,
@@ -268,8 +463,10 @@ class VideoPlayerController(
             audioDelayUs = savedAudioDelay,
             subtitleDelayUs = savedSubDelay,
             episodes = episodeItems,
+            isSeriesContext = isSeries,
             errorMessage = null
         )
+        refreshTechnicalDetails()
 
         val parsedForSession = MediaTitleParser.parse(file.name, isSeriesHint = isSeries)
         val cachedOmdbForSession = omdbClient.getCachedForMedia(parsedForSession, file.rawPath)
@@ -284,6 +481,14 @@ class VideoPlayerController(
         currentVideoMetaAlbum = cachedOmdbForSession?.genre?.takeIf { it.isNotBlank() }
             ?: if (isSeries) "TV Series" else "Aaxion Video"
         currentVideoMetaArtworkUrl = cachedOmdbForSession?.posterUrl?.takeIf { cachedOmdbForSession.hasPoster }
+        _uiState.update {
+            it.copy(
+                curatedSubtitle = currentVideoMetaSubtitle,
+                curatedRating = cachedOmdbForSession?.rating?.takeIf { r -> r.isNotBlank() && !r.equals("N/A", ignoreCase = true) }?.let { r -> "★ $r" },
+                curatedPosterUrl = currentVideoMetaArtworkUrl,
+                omdbItem = cachedOmdbForSession?.takeIf { o -> !o.isNotFound }
+            )
+        }
         publishMediaSession()
 
         if (cachedOmdbForSession == null) {
@@ -294,6 +499,14 @@ class VideoPlayerController(
                     currentVideoMetaAlbum = fetched.genre.takeIf { it.isNotBlank() }
                         ?: if (isSeries) "TV Series" else "Aaxion Video"
                     currentVideoMetaArtworkUrl = fetched.posterUrl.takeIf { fetched.hasPoster }
+                    _uiState.update {
+                        it.copy(
+                            curatedSubtitle = currentVideoMetaSubtitle,
+                            curatedRating = fetched.rating.takeIf { r -> r.isNotBlank() && !r.equals("N/A", ignoreCase = true) }?.let { r -> "★ $r" },
+                            curatedPosterUrl = currentVideoMetaArtworkUrl,
+                            omdbItem = fetched.takeIf { o -> !o.isNotFound }
+                        )
+                    }
                     publishMediaSession()
                 }
             }
@@ -317,7 +530,6 @@ class VideoPlayerController(
             discoverSiblingsAndSubtitles(file, isSeries)
         }
 
-        val startPosMs = if (resume && existingMeta != null && existingMeta.positionMs >= 5000L) existingMeta.positionMs else 0L
         playJob = scope.launch(Dispatchers.Default) {
             val started = withContext(Dispatchers.IO) {
                 mediaEngine.playStream(
@@ -476,6 +688,10 @@ class VideoPlayerController(
         progressJob?.cancel()
         upNextJob?.cancel()
         siblingDiscoveryJob?.cancel()
+        cancelConnectionTimeout()
+        lastKnownPositionMs = 0L
+        autoRecoveryAttempted = false
+        userPausedDuringRecovery = false
         if (stopEngine) {
             mediaEngine.releaseSession(MediaPlaybackOwner.VIDEO)
         } else {
@@ -539,8 +755,9 @@ class VideoPlayerController(
                     if (currentStreamBuilder == null) {
                         currentStreamBuilder = streamBuilder
                     }
-                    val updatedEpisodes = buildEpisodePlaylist(file, videos, isSeries || videos.any { MediaTitleParser.parse(it.name).isSeries })
-                    _uiState.update { it.copy(episodes = updatedEpisodes) }
+                    val isSeriesFolder = isSeries || videos.any { MediaTitleParser.parse(it.name).isSeries }
+                    val updatedEpisodes = buildEpisodePlaylist(file, videos, isSeriesFolder)
+                    _uiState.update { it.copy(episodes = updatedEpisodes, isSeriesContext = isSeriesFolder) }
                     publishMediaSession()
                 }
 
@@ -620,6 +837,7 @@ class VideoPlayerController(
                 selectedSubtitleTrackId = activeSubId
             )
         }
+        refreshTechnicalDetails()
     }
 
     internal fun resolveAndApplyTrackSelection(telemetry: AudioTelemetrySnapshot): Pair<Int, Int> {
@@ -714,6 +932,9 @@ class VideoPlayerController(
             while (isActive) {
                 if (!_isPlayerOpen.value) break
                 val (pos, dur) = mediaEngine.pollPositionAndDuration()
+                if (pos > 0L) {
+                    lastKnownPositionMs = pos
+                }
                 _uiState.update {
                     it.copy(
                         currentPositionMs = pos,
@@ -722,6 +943,7 @@ class VideoPlayerController(
                         isMuted = mediaEngine.isMuted.value
                     )
                 }
+                refreshTechnicalDetails()
                 publishMediaSession()
                 if (dur > 0L && pos > 0L) {
                     videoDb.saveProgress(
@@ -757,13 +979,14 @@ class VideoPlayerController(
         }
     }
 
-    private fun saveCurrentProgress(forceSync: Boolean = true) {
+    private fun saveCurrentProgress(forceSync: Boolean = true, explicitPositionMs: Long? = null) {
         val file = currentFile ?: return
         val state = _uiState.value
-        if (state.durationMs > 0L && state.currentPositionMs > 0L) {
+        val savePos = explicitPositionMs ?: state.currentPositionMs
+        if (state.durationMs > 0L && savePos > 0L) {
             videoDb.saveProgress(
                 rawPath = file.rawPath,
-                positionMs = state.currentPositionMs,
+                positionMs = savePos,
                 durationMs = state.durationMs,
                 mediaType = currentVideoMediaType,
                 title = currentVideoTitle.ifBlank { state.title },
@@ -771,7 +994,7 @@ class VideoPlayerController(
                 artworkHint = currentVideoMetaArtworkUrl,
                 fileSize = file.size
             )
-            recentPlaybackManager?.updateProgress(file.rawPath, state.currentPositionMs, state.durationMs, persist = true)
+            recentPlaybackManager?.updateProgress(file.rawPath, savePos, state.durationMs, persist = true)
             triggerPlaybackSync(force = forceSync)
         }
     }
@@ -838,4 +1061,15 @@ class VideoPlayerController(
             )
         )
     }
+}
+
+internal const val DESKTOP_STREAM_RECOVERY_TIMEOUT_MS = 10_000L
+
+internal fun isGenuineCompletionPosition(
+    currentPositionMs: Long,
+    durationMs: Long
+): Boolean {
+    if (durationMs <= 0L) return false
+    val nearEndThreshold = (durationMs - 15_000L).coerceAtLeast((durationMs * 0.92).toLong())
+    return currentPositionMs >= nearEndThreshold
 }

@@ -6,7 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,10 +29,14 @@ import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.AudioTrack
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.SubtitleTrack
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TimeFormatHelper
 import com.codershubinc.aaxion_desk.ui.components.GlassPillIconButton
+import com.codershubinc.aaxion_desk.ui.components.InsetGlassDivider
+import com.codershubinc.aaxion_desk.ui.components.InsetGroupedGlassCard
+import com.codershubinc.aaxion_desk.ui.components.pointerHand
 import com.codershubinc.aaxion_desk.ui.theme.*
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusChip
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCompact
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusModal
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
 
 /**
@@ -97,19 +101,19 @@ fun TrackSelectionPopupContent(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var isDelayExpanded by remember { mutableStateOf(false) }
-    val popupShape = RoundedCornerShape(CornerRadiusMedium)
+    val popupShape = RoundedCornerShape(CornerRadiusModal)
 
     Box(
         modifier = modifier
-            .widthIn(min = 300.dp, max = 360.dp)
+            .widthIn(min = 320.dp, max = 380.dp)
             .clip(popupShape)
-            .background(GlassBrushes.elevatedPopupSurface(accentColor))
-            .border(1.dp, GlassBrushes.specularBorder(accentColor.copy(alpha = 0.35f)), popupShape)
-            .padding(14.dp)
+            .background(SurfaceModalOled)
+            .border(1.dp, GlassBrushes.modalTopLitBorder(), popupShape)
+            .padding(16.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header
             Row(
@@ -119,19 +123,29 @@ fun TrackSelectionPopupContent(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Tune,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(17.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(CornerRadiusSmall))
+                            .background(accentColor.copy(alpha = 0.14f))
+                            .border(0.8.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusSmall)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                     Text(
                         text = "Audio & Subtitles",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
 
@@ -139,9 +153,9 @@ fun TrackSelectionPopupContent(
                     onClick = onDismiss,
                     icon = Icons.Default.Close,
                     contentDescription = "Close",
-                    size = 26.dp,
-                    iconSize = 13.dp,
-                    tint = Color.White
+                    size = 28.dp,
+                    iconSize = 14.dp,
+                    tint = TextSlateLight
                 )
             }
 
@@ -157,8 +171,9 @@ fun TrackSelectionPopupContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(CornerRadiusChip))
-                    .background(Surface2)
+                    .clip(RoundedCornerShape(CornerRadiusMedium))
+                    .background(GlassSurfaceTint)
+                    .border(1.dp, GlassHairline, RoundedCornerShape(CornerRadiusMedium))
                     .padding(3.dp)
             ) {
                 val activeSubLabel = if (selectedSubtitleId == -1) "Off" else "${actualSubtitleTracks.size}"
@@ -184,33 +199,40 @@ fun TrackSelectionPopupContent(
             if (selectedTab == 0) {
                 // Audio Tracks
                 if (actualAudioTracks.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(90.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "No additional audio tracks found",
-                            color = TextTertiary,
-                            fontSize = 12.sp
-                        )
+                    InsetGroupedGlassCard(cornerRadius = CornerRadiusMedium) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(88.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No additional audio tracks found",
+                                color = TextTertiary,
+                                fontSize = 12.sp,
+                                fontFamily = ModernSans
+                            )
+                        }
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 200.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        items(actualAudioTracks, key = { it.id }) { track ->
-                            val isSelected = track.id == selectedAudioId
-                            SimplifiedTrackRow(
-                                title = track.name,
-                                isSelected = isSelected,
-                                accentColor = accentColor,
-                                onClick = { onSelectAudio(track.id) }
-                            )
+                    InsetGroupedGlassCard(cornerRadius = CornerRadiusMedium) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 210.dp)
+                        ) {
+                            itemsIndexed(actualAudioTracks, key = { _, t -> t.id }) { idx, track ->
+                                val isSelected = track.id == selectedAudioId
+                                SimplifiedTrackRow(
+                                    title = track.name,
+                                    isSelected = isSelected,
+                                    accentColor = accentColor,
+                                    onClick = { onSelectAudio(track.id) }
+                                )
+                                if (idx < actualAudioTracks.lastIndex) {
+                                    InsetGlassDivider(startIndent = 14.dp)
+                                }
+                            }
                         }
                     }
                 }
@@ -226,30 +248,37 @@ fun TrackSelectionPopupContent(
                 )
             } else {
                 // Subtitles
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 200.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    // Subtitles Off Item
-                    item(key = "subtitles_off") {
-                        SimplifiedTrackRow(
-                            title = "Off (Disable Subtitles)",
-                            isSelected = selectedSubtitleId == -1,
-                            accentColor = accentColor,
-                            onClick = { onSelectSubtitle(-1) }
-                        )
-                    }
+                InsetGroupedGlassCard(cornerRadius = CornerRadiusMedium) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 210.dp)
+                    ) {
+                        // Subtitles Off Item
+                        item(key = "subtitles_off") {
+                            SimplifiedTrackRow(
+                                title = "Off (Disable Subtitles)",
+                                isSelected = selectedSubtitleId == -1,
+                                accentColor = accentColor,
+                                onClick = { onSelectSubtitle(-1) }
+                            )
+                            if (actualSubtitleTracks.isNotEmpty()) {
+                                InsetGlassDivider(startIndent = 14.dp)
+                            }
+                        }
 
-                    items(actualSubtitleTracks, key = { it.id }) { track ->
-                        val isSelected = track.id == selectedSubtitleId
-                        SimplifiedTrackRow(
-                            title = track.name,
-                            isSelected = isSelected,
-                            accentColor = accentColor,
-                            onClick = { onSelectSubtitle(track.id) }
-                        )
+                        itemsIndexed(actualSubtitleTracks, key = { _, t -> t.id }) { idx, track ->
+                            val isSelected = track.id == selectedSubtitleId
+                            SimplifiedTrackRow(
+                                title = track.name,
+                                isSelected = isSelected,
+                                accentColor = accentColor,
+                                onClick = { onSelectSubtitle(track.id) }
+                            )
+                            if (idx < actualSubtitleTracks.lastIndex) {
+                                InsetGlassDivider(startIndent = 14.dp)
+                            }
+                        }
                     }
                 }
 
@@ -276,15 +305,17 @@ private fun TabPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val pillShape = RoundedCornerShape(CornerRadiusChip)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(CornerRadiusSmall))
-            .background(if (isSelected) accentColor.copy(alpha = 0.18f) else Color.Transparent)
+            .clip(pillShape)
+            .background(if (isSelected) accentColor.copy(alpha = 0.16f) else Color.Transparent)
             .border(
                 width = if (isSelected) 0.8.dp else 0.dp,
-                color = if (isSelected) accentColor.copy(alpha = 0.40f) else Color.Transparent,
-                shape = RoundedCornerShape(CornerRadiusSmall)
+                color = if (isSelected) accentColor.copy(alpha = 0.42f) else Color.Transparent,
+                shape = pillShape
             )
+            .pointerHand()
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
@@ -299,9 +330,10 @@ private fun TabPill(
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = text,
-            color = if (isSelected) Color.White else TextSecondary,
-            fontSize = 12.5.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+            color = if (isSelected) TextPrimary else TextSecondary,
+            fontSize = 12.sp,
+            fontFamily = ModernSans,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
         )
     }
 }
@@ -316,16 +348,8 @@ private fun SimplifiedTrackRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(CornerRadiusChip))
-            .background(
-                if (isSelected) accentColor.copy(alpha = 0.16f)
-                else Surface2
-            )
-            .border(
-                width = if (isSelected) 1.dp else 0.5.dp,
-                brush = GlassBrushes.specularBorder(if (isSelected) accentColor else null),
-                shape = RoundedCornerShape(CornerRadiusChip)
-            )
+            .background(if (isSelected) accentColor.copy(alpha = 0.14f) else Color.Transparent)
+            .pointerHand()
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -333,8 +357,9 @@ private fun SimplifiedTrackRow(
     ) {
         Text(
             text = title,
-            color = if (isSelected) Color.White else TextSecondary,
-            fontSize = 13.5.sp,
+            color = if (isSelected) TextPrimary else TextSlateLight,
+            fontSize = 13.sp,
+            fontFamily = ModernSans,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -361,24 +386,19 @@ private fun DelayExpanderSection(
     accentColor: Color,
     onAdjust: (Long) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(CornerRadiusChip))
-            .background(Surface2)
-            .border(0.5.dp, GlassHairline, RoundedCornerShape(CornerRadiusChip))
-    ) {
+    InsetGroupedGlassCard(cornerRadius = CornerRadiusMedium) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .pointerHand()
                 .clickable(onClick = onToggle)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Sync,
@@ -387,9 +407,18 @@ private fun DelayExpanderSection(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "$label: ${TimeFormatHelper.formatDelayMs(currentDelayUs)}",
+                    text = label,
                     color = TextSecondary,
-                    fontSize = 12.sp
+                    fontSize = 11.5.sp,
+                    fontFamily = ModernSans,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = TimeFormatHelper.formatDelayMs(currentDelayUs),
+                    color = TextPrimary,
+                    fontSize = 11.5.sp,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
 
@@ -402,25 +431,28 @@ private fun DelayExpanderSection(
         }
 
         AnimatedVisibility(visible = isExpanded) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    DelayButton("-50ms") { onAdjust(-50_000L) }
-                    DelayButton("-250ms") { onAdjust(-250_000L) }
-                }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                InsetGlassDivider(startIndent = 12.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        DelayButton("-50ms") { onAdjust(-50_000L) }
+                        DelayButton("-250ms") { onAdjust(-250_000L) }
+                    }
 
-                if (currentDelayUs != 0L) {
-                    DelayButton("Reset", accentColor = accentColor) { onAdjust(-currentDelayUs) }
-                }
+                    if (currentDelayUs != 0L) {
+                        DelayButton("Reset", accentColor = accentColor) { onAdjust(-currentDelayUs) }
+                    }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    DelayButton("+50ms") { onAdjust(50_000L) }
-                    DelayButton("+250ms") { onAdjust(250_000L) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        DelayButton("+50ms") { onAdjust(50_000L) }
+                        DelayButton("+250ms") { onAdjust(250_000L) }
+                    }
                 }
             }
         }
@@ -433,22 +465,25 @@ private fun DelayButton(
     accentColor: Color? = null,
     onClick: () -> Unit
 ) {
+    val shape = RoundedCornerShape(CornerRadiusCompact)
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(CornerRadiusCompact))
-            .background(if (accentColor != null) accentColor.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.10f))
+            .clip(shape)
+            .background(if (accentColor != null) accentColor.copy(alpha = 0.16f) else GlassTonalFill)
             .border(
-                0.5.dp,
-                GlassBrushes.specularBorder(accentColor),
-                RoundedCornerShape(CornerRadiusCompact)
+                width = 0.7.dp,
+                color = accentColor?.copy(alpha = 0.42f) ?: GlassTonalBorder,
+                shape = shape
             )
+            .pointerHand()
             .clickable(onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 4.dp)
+            .padding(horizontal = 8.dp, vertical = 4.5.dp)
     ) {
         Text(
             text = text,
-            color = accentColor ?: Color.White,
+            color = accentColor ?: TextSlateLight,
             fontSize = 11.sp,
+            fontFamily = JetBrainsMono,
             fontWeight = FontWeight.SemiBold
         )
     }

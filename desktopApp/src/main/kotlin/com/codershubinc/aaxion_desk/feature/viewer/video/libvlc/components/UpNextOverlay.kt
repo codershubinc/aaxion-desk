@@ -23,12 +23,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.EpisodeItem
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
+import com.codershubinc.aaxion_desk.ui.theme.GlassBrushes
+import com.codershubinc.aaxion_desk.ui.theme.GlassTonalBorder
+import com.codershubinc.aaxion_desk.ui.theme.GlassTonalFill
 import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_desk.ui.theme.ModernSans
+import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
 import com.codershubinc.aaxion_desk.ui.theme.TextPrimary
-import com.codershubinc.aaxion_desk.ui.theme.TextSecondary
-import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
-import com.codershubinc.aaxion_desk.ui.theme.VideoHudOverlayBg
+import com.codershubinc.aaxion_desk.ui.theme.TextSlateLight
 
 /**
  * Floating Up Next pill displayed in the video player near episode completion
@@ -52,8 +55,8 @@ fun UpNextOverlay(
         modifier = modifier
             .widthIn(min = 210.dp, max = 300.dp)
             .clip(cardShape)
-            .border(1.dp, accentColor.copy(alpha = 0.55f), cardShape),
-        color = VideoHudOverlayBg,
+            .border(1.dp, GlassBrushes.specularBorder(accentColor), cardShape),
+        color = SurfaceModalOled,
         shadowElevation = 12.dp,
         shape = cardShape
     ) {
@@ -122,7 +125,8 @@ fun UpNextOverlay(
                 modifier = Modifier
                     .size(26.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
+                    .background(GlassTonalFill)
+                    .border(0.6.dp, GlassTonalBorder, CircleShape)
                     .pointerHand()
                     .clickable(onClick = onDismiss),
                 contentAlignment = Alignment.Center
@@ -130,7 +134,7 @@ fun UpNextOverlay(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Cancel Up Next",
-                    tint = TextSecondary,
+                    tint = TextSlateLight,
                     modifier = Modifier.size(14.dp)
                 )
             }
