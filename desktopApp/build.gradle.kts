@@ -28,6 +28,7 @@ dependencies {
     implementation(compose.materialIconsExtended)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.vlcj)
+    implementation(libs.pdfbox)
 
     testImplementation(libs.junit)
     if (targetOs != null) {

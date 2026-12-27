@@ -92,6 +92,7 @@ import com.codershubinc.aaxion_desk.feature.drive.modals.FileActionModal
 import com.codershubinc.aaxion_desk.feature.drive.modals.FileShareModal
 import com.codershubinc.aaxion_desk.feature.viewer.CodeAndTextViewerModal
 import com.codershubinc.aaxion_desk.feature.viewer.ImageViewerModal
+import com.codershubinc.aaxion_desk.feature.viewer.pdf.PdfViewerModal
 import com.codershubinc.aaxion_desk.ui.components.AaxionToast
 import com.codershubinc.aaxion_desk.platform.DesktopPlatformActions
 import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
@@ -140,6 +141,7 @@ fun DriveFilesView(
     var contextMenuFilePath by remember { mutableStateOf<String?>(null) }
     var viewingCodeFile by remember { mutableStateOf<FileItem?>(null) }
     var viewingImageFile by remember { mutableStateOf<FileItem?>(null) }
+    var viewingPdfFile by remember { mutableStateOf<FileItem?>(null) }
     var hoveredFile by remember(uiState.currentPath) { mutableStateOf<FileItem?>(null) }
     var isDragHovering by remember { mutableStateOf(false) }
     val accent = AaxionTheme.accent
@@ -149,7 +151,8 @@ fun DriveFilesView(
         shareModalFile != null ||
         contextMenuFilePath != null ||
         viewingCodeFile != null ||
-        viewingImageFile != null
+        viewingImageFile != null ||
+        viewingPdfFile != null
     LaunchedEffect(hasOpenOverlay) {
         onOverlayOpenChanged(hasOpenOverlay)
     }
@@ -248,6 +251,7 @@ fun DriveFilesView(
             file.isVideo -> playVideoFile(file, resume = true)
             file.isAudio -> playAudioFile(file)
             file.isImage -> viewingImageFile = file
+            file.extension.equals("pdf", ignoreCase = true) -> viewingPdfFile = file
             file.extension in setOf("kt", "java", "py", "ts", "js", "rs", "go", "json", "yaml", "yml", "xml", "md", "txt", "log", "sh", "c", "cpp", "h", "html", "css", "sql") ||
                 file.name.lowercase() in FileItem.CODE_FILENAMES || file.name.lowercase() in FileItem.DOC_FILENAMES -> {
                 viewingCodeFile = file
@@ -764,5 +768,14 @@ fun DriveFilesView(
     }
     viewingImageFile?.let { file ->
         ImageViewerModal(file = file, serverUri = serverUri, token = token, onDismiss = { viewingImageFile = null })
+    }
+    viewingPdfFile?.let { file ->
+        PdfViewerModal(
+            file = file,
+            serverUri = serverUri,
+            token = token,
+            onShareFile = { shareModalFile = file },
+            onDismiss = { viewingPdfFile = null }
+        )
     }
 }

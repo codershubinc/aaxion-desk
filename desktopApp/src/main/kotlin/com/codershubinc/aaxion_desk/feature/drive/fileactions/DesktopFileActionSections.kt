@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MovieFilter
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
@@ -473,9 +475,11 @@ fun DocumentActionSection(
 ) {
     val accent = AaxionTheme.accent
     val ext = file.extension.lowercase()
-    val isCode = ext in FileItem.CODE_FILENAMES || FileItem.isDocFile(file.name) || ext in setOf("kt", "java", "py", "ts", "js", "rs", "go", "json", "yaml", "yml", "xml", "md", "txt", "log", "sh")
+    val isPdf = ext == "pdf"
+    val isCode = !isPdf && (ext in FileItem.CODE_FILENAMES || ext in setOf("kt", "java", "py", "ts", "js", "rs", "go", "json", "yaml", "yml", "xml", "md", "txt", "log", "sh"))
     val (title, sub, icon) = when {
         file.isImage -> Triple("Preview Image", "Open high-resolution image viewer", Icons.Default.Image)
+        isPdf -> Triple("Open PDF Viewer", "Read, zoom, search & save PDF in app", Icons.Default.PictureAsPdf)
         isCode || ext == "md" || ext == "txt" || ext == "log" -> Triple("Open Text / Code Viewer", "Inspect formatted content in app", Icons.Default.Code)
         else -> Triple("Open File", "Open with appropriate app viewer", Icons.Default.Description)
     }
@@ -489,7 +493,7 @@ fun DocumentActionSection(
             onClick = onOpen
         )
 
-        val showAsCode = onOpenAsCode != null && !file.isImage && !isCode
+        val showAsCode = onOpenAsCode != null && !file.isImage && !isCode && !isPdf
         if (showAsCode || !file.isDir) {
             ActionCardDivider()
             Row(
@@ -745,7 +749,23 @@ fun ImdbMetadataSubmenu(
     var yearInput by remember { mutableStateOf("") }
     var selectedType by remember(isSeriesDefault) { mutableStateOf(if (isSeriesDefault) "series" else "all") }
     var isBusy by remember { mutableStateOf(false) }
+    var showCustomInfoDialog by remember { mutableStateOf(false) }
     var requestError by remember { mutableStateOf<String?>(null) }
+
+    if (showCustomInfoDialog) {
+        CustomImdbInfoDialog(
+            file = file,
+            cachedOmdb = cachedOmdb,
+            parsedMedia = parsedMedia,
+            isSeriesDefault = isSeriesDefault,
+            omdbClient = omdbClient,
+            onSaved = { updated ->
+                requestError = null
+                onOmdbUpdated(updated)
+            },
+            onDismiss = { showCustomInfoDialog = false }
+        )
+    }
 
     val detectedImdbId = remember(queryInput) {
         OmdbClient.extractImdbId(queryInput)
@@ -865,7 +885,11 @@ fun ImdbMetadataSubmenu(
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = if (cachedOmdb.isCustom) "CUSTOM • ${cachedOmdb.imdbId}" else cachedOmdb.imdbId,
+                            text = when {
+                                cachedOmdb.isCustom && cachedOmdb.imdbId.isNotBlank() -> "CUSTOM • ${cachedOmdb.imdbId}"
+                                cachedOmdb.isCustom -> "CUSTOM"
+                                else -> cachedOmdb.imdbId
+                            },
                             color = if (cachedOmdb.isCustom) AccentEmerald else accent,
                             fontSize = 9.5.sp,
                             fontFamily = JetBrainsMono,
@@ -962,6 +986,14 @@ fun ImdbMetadataSubmenu(
                     )
                 }
             }
+
+            GlassTonalButton(
+                text = if (hasValidMatch) "Edit Custom IMDb Info & Poster" else "Custom IMDb Info & Poster",
+                icon = Icons.Default.EditNote,
+                accentColor = accent,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { showCustomInfoDialog = true }
+            )
 
             InsetGlassDivider(startIndent = 0.dp)
 
