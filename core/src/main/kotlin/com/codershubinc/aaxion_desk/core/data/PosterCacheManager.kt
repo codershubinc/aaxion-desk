@@ -37,8 +37,13 @@ class PosterCacheManager(
             return@withContext null
         }
         try {
+            val client = if (url.contains("/api/v1/")) {
+                HttpClientFactory.apiClient
+            } else {
+                HttpClientFactory.baseClient
+            }
             val req = Request.Builder().url(url).get().build()
-            HttpClientFactory.baseClient.newCall(req).execute().use { res ->
+            client.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return@withContext null
                 val bytes = res.body?.bytes() ?: return@withContext null
                 if (bytes.isEmpty()) return@withContext null
