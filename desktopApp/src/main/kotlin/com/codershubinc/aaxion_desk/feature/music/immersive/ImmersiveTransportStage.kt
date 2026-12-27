@@ -70,6 +70,8 @@ import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TimeFormatHelper
 import com.codershubinc.aaxion_desk.ui.components.AaxionTooltip
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusIsland
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
 import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_desk.ui.theme.SurfaceModalOled
@@ -520,6 +522,12 @@ internal fun ImmersivePlayPauseFab(
     onClick: () -> Unit
 ) {
     val fabIconTint = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
+    val fabCorner by animateDpAsState(
+        targetValue = if (isPlaying) CornerRadiusIsland else CornerRadiusMedium,
+        animationSpec = tween(durationMillis = 220),
+        label = "immersive_play_fab_corner"
+    )
+    val fabShape = RoundedCornerShape(fabCorner)
     AaxionTooltip(text = tooltip) {
         Box(
             modifier = Modifier
@@ -535,7 +543,7 @@ internal fun ImmersivePlayPauseFab(
                         radius = bloomRadius
                     )
                 }
-                .clip(CircleShape)
+                .clip(fabShape)
                 .background(accentColor)
                 .pointerHand()
                 .clickable(onClick = onClick),

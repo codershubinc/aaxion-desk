@@ -375,6 +375,7 @@ fun main() {
             sessionTracker = musicSessionTracker,
             statsSyncManager = statsSyncManager,
             liveStatsWsClient = liveStatsWsClient,
+            tokenManager = tokenManager,
             scope = appScope
         )
     }

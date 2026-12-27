@@ -4,8 +4,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.AspectRatio
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.AudioTrack
+import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.MediaTechnicalDetails
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.SubtitleTrack
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.VlcOptionsHelper
+import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.buildMediaTechnicalDetails
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -152,10 +154,12 @@ class AaxionMediaEngine {
         ensureInitialized() ?: return false
         val mp = mediaPlayer ?: return false
 
-        val mediaOptions = if (owner == MediaPlaybackOwner.MUSIC) {
-            arrayOf(":network-caching=400")
-        } else {
-            emptyArray()
+        val isHttp = streamUrl.startsWith("http://") || streamUrl.startsWith("https://")
+        val mediaOptions = when {
+            owner == MediaPlaybackOwner.MUSIC && isHttp -> arrayOf(":network-caching=400", ":http-reconnect")
+            owner == MediaPlaybackOwner.MUSIC -> arrayOf(":network-caching=400")
+            isHttp -> arrayOf(":http-reconnect")
+            else -> emptyArray()
         }
 
         runCatching { mp.controls().stop() }
@@ -346,6 +350,43 @@ class AaxionMediaEngine {
             selectedAudioTrackId = currentAudio,
             subtitleTracks = subTracks,
             selectedSubtitleTrackId = currentSub
+        )
+    }
+
+    fun readVideoTechnicalDetails(
+        rawPath: String,
+        fileSize: Long,
+        durationMs: Long,
+        fallbackWidth: Int = 0,
+        fallbackHeight: Int = 0
+    ): MediaTechnicalDetails {
+        val mp = mediaPlayer
+        val mediaInfo = runCatching { mp?.media()?.info() }.getOrNull()
+        val videoTrack = runCatching { mediaInfo?.videoTracks()?.firstOrNull() }.getOrNull()
+        val currentAudioId = runCatching { mp?.audio()?.track() ?: -1 }.getOrDefault(-1)
+        val audioTracksInfo = runCatching { mediaInfo?.audioTracks().orEmpty() }.getOrDefault(emptyList())
+        val activeAudio = audioTracksInfo.firstOrNull { it.id() == currentAudioId }
+            ?: audioTracksInfo.firstOrNull()
+        val droppedFrames = runCatching { mediaInfo?.statistics()?.picturesLost() ?: 0 }.getOrDefault(0)
+
+        val width = videoTrack?.width()?.takeIf { it > 0 } ?: fallbackWidth
+        val height = videoTrack?.height()?.takeIf { it > 0 } ?: fallbackHeight
+
+        return buildMediaTechnicalDetails(
+            rawPath = rawPath,
+            fileSize = fileSize,
+            durationMs = durationMs,
+            width = width,
+            height = height,
+            videoCodecRaw = videoTrack?.originalCodecName()?.takeIf { it.isNotBlank() } ?: videoTrack?.codecName(),
+            frameRateNum = videoTrack?.frameRate() ?: 0,
+            frameRateDen = videoTrack?.frameRateBase() ?: 0,
+            videoBitrateBps = videoTrack?.bitRate() ?: 0,
+            audioCodecRaw = activeAudio?.originalCodecName()?.takeIf { it.isNotBlank() } ?: activeAudio?.codecName(),
+            audioChannels = activeAudio?.channels() ?: 0,
+            audioSampleRateHz = activeAudio?.rate() ?: 0,
+            audioBitrateBps = activeAudio?.bitRate() ?: 0,
+            droppedFrames = droppedFrames
         )
     }
 

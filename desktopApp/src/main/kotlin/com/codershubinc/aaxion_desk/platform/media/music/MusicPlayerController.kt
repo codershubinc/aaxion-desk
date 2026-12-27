@@ -19,6 +19,7 @@ import com.codershubinc.aaxion_desk.core.media.mediasession.DesktopMediaSessionM
 import com.codershubinc.aaxion_desk.core.media.mediasession.MediaSessionCallbacks
 import com.codershubinc.aaxion_desk.core.media.mediasession.MediaSessionMetadata
 import com.codershubinc.aaxion_desk.core.data.LocalPlaySessionRecord
+import com.codershubinc.aaxion_desk.core.data.TokenManager
 import com.codershubinc.aaxion_desk.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_desk.core.network.LiveStatsWsClient
 import com.codershubinc.aaxion_desk.core.network.StatsSyncManager
@@ -48,6 +49,7 @@ class MusicPlayerController(
     private val sessionTracker: MusicSessionTracker? = null,
     private val statsSyncManager: StatsSyncManager? = null,
     private val liveStatsWsClient: LiveStatsWsClient? = null,
+    private val tokenManager: TokenManager? = null,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
     private val nowMsProvider: () -> Long = { System.currentTimeMillis() }
 ) {
@@ -61,6 +63,10 @@ class MusicPlayerController(
     private var volumeDebounceJob: Job? = null
     private val gson = Gson()
     private var autoAdvanceJob: Job? = null
+    private var autoRetryJob: Job? = null
+    private var autoRetryAttempt: Int = 0
+    private var lastKnownPositionMs: Long = 0L
+    private var userPausedExplicitly: Boolean = false
     private var lastQueueProgressSyncAt: Long = 0L
     private var lastQueueCursorWsSentAt: Long = 0L
     private var seekGuardTargetMs: Long = -1L
@@ -98,6 +104,10 @@ class MusicPlayerController(
         mediaEngine.registerListener(MediaPlaybackOwner.MUSIC, object : AaxionMediaEngine.SessionListener {
             override fun onPlaying(owner: MediaPlaybackOwner) {
                 if (!_uiState.value.isActive) return
+                autoRetryJob?.cancel()
+                autoRetryJob = null
+                autoRetryAttempt = 0
+                userPausedExplicitly = false
                 _uiState.update { it.copy(isPlaying = true, isBuffering = false, errorMessage = null) }
                 val snap = sessionTracker?.onStateChanged(
                     isPlaying = true,
@@ -111,6 +121,9 @@ class MusicPlayerController(
 
             override fun onPaused(owner: MediaPlaybackOwner) {
                 if (!_uiState.value.isActive) return
+                userPausedExplicitly = true
+                autoRetryJob?.cancel()
+                autoRetryJob = null
                 _uiState.update { it.copy(isPlaying = false, isBuffering = false) }
                 val snap = sessionTracker?.onStateChanged(
                     isPlaying = false,
@@ -139,6 +152,16 @@ class MusicPlayerController(
             override fun onFinished(owner: MediaPlaybackOwner) {
                 val curr = _uiState.value
                 if (!curr.isActive) return
+                val livePos = mediaEngine.currentTimeMs(curr.currentPositionMs).coerceAtLeast(lastKnownPositionMs)
+                val isHttp = curr.streamUrl.startsWith("http://") || curr.streamUrl.startsWith("https://")
+                if (!userPausedExplicitly &&
+                    !curr.isRepeat &&
+                    isPrematureAudioCompletion(livePos, curr.durationMs, isHttp) &&
+                    autoRetryAttempt < 2 &&
+                    scheduleAudioAutoRetry(resumePosMs = livePos, reason = "premature completion at ${livePos}ms")
+                ) {
+                    return
+                }
                 persistQueueProgressNow(force = true)
                 val repeatSingle = curr.isRepeat && curr.queue.size <= 1
                 if (repeatSingle) {
@@ -185,6 +208,17 @@ class MusicPlayerController(
 
             override fun onError(owner: MediaPlaybackOwner, message: String) {
                 if (!_uiState.value.isActive) return
+                val curr = _uiState.value
+                val resumePos = mediaEngine.currentTimeMs(curr.currentPositionMs)
+                    .coerceAtLeast(lastKnownPositionMs)
+                    .coerceAtLeast(0L)
+                val isHttp = curr.streamUrl.startsWith("http://") || curr.streamUrl.startsWith("https://")
+                if (!userPausedExplicitly &&
+                    isHttp &&
+                    scheduleAudioAutoRetry(resumePosMs = resumePos, reason = message)
+                ) {
+                    return
+                }
                 sessionTracker?.finishSession(markCompleted = false)?.let {
                     emitSessionDeltaAndTriggerSync(it)
                 }
@@ -251,9 +285,7 @@ class MusicPlayerController(
         queueLabel: String = _uiState.value.queueLabel.ifBlank { "Music Queue" }
     ) {
         if (items.isEmpty()) return
-        playJob?.cancel()
-        progressJob?.cancel()
-        autoAdvanceJob?.cancel()
+        cancelPlaybackJobs(resetRetryState = true)
 
         mediaEngine.acquireSession(MediaPlaybackOwner.MUSIC)
         mediaSessionManager?.setCallbacks(mediaSessionCallbacks)
@@ -723,9 +755,8 @@ class MusicPlayerController(
             emitSessionDeltaAndTriggerSync(finalized)
         }
         pushLiveTick(playbackStatus = "Stopped", snapshot = null, force = true)
-        playJob?.cancel()
-        progressJob?.cancel()
-        autoAdvanceJob?.cancel()
+        cancelPlaybackJobs(resetRetryState = true)
+        lastKnownPositionMs = 0L
         seekGuardTargetMs = -1L
         seekGuardUntilElapsedMs = 0L
         queueHandler.clear()
@@ -747,6 +778,8 @@ class MusicPlayerController(
         queueLabel: String = _uiState.value.queueLabel.ifBlank { "Music Queue" }
     ) {
         val safeStartPos = initialPositionMs.coerceAtLeast(0L)
+        lastKnownPositionMs = safeStartPos
+        userPausedExplicitly = false
         if (safeStartPos > 0L) {
             seekGuardTargetMs = safeStartPos
             seekGuardUntilElapsedMs = nowMsProvider() + STARTUP_SEEK_GUARD_DURATION_MS
@@ -899,6 +932,9 @@ class MusicPlayerController(
                 if (!_uiState.value.isActive) break
                 val (rawPos, dur) = mediaEngine.pollPositionAndDuration(item.durationMs)
                 val pos = resolvePolledPositionMs(rawPos)
+                if (pos > 0L) {
+                    lastKnownPositionMs = pos
+                }
                 val prevDur = _uiState.value.durationMs
                 val snap = _uiState.value
                 if (snap.sampleRateHz == 0 || snap.bitrateKbps == 0) {
@@ -1049,4 +1085,80 @@ class MusicPlayerController(
             dirty = true,
             updatedAtMs = updatedAtMs
         )
+
+    private fun cancelPlaybackJobs(resetRetryState: Boolean) {
+        playJob?.cancel()
+        progressJob?.cancel()
+        autoAdvanceJob?.cancel()
+        autoRetryJob?.cancel()
+        autoRetryJob = null
+        if (resetRetryState) {
+            autoRetryAttempt = 0
+            userPausedExplicitly = false
+        }
+    }
+
+    private fun scheduleAudioAutoRetry(resumePosMs: Long, reason: String): Boolean {
+        val delayMs = nextAudioRetryDelayMs(autoRetryAttempt) ?: return false
+        val item = _uiState.value.activeTrack ?: return false
+        autoRetryAttempt++
+        _uiState.update {
+            it.copy(
+                isBuffering = true,
+                isPlaying = false,
+                errorMessage = null,
+                currentPositionMs = resumePosMs
+            )
+        }
+        publishMediaSession()
+
+        autoRetryJob?.cancel()
+        autoRetryJob = scope.launch(Dispatchers.Default) {
+            delay(delayMs)
+            if (userPausedExplicitly || !_uiState.value.isActive) return@launch
+            val refreshedUrl = rebuildStreamUrlForRetry(item)
+            val updatedItem = item.copy(streamUrl = refreshedUrl)
+            _uiState.update { it.copy(streamUrl = refreshedUrl, isBuffering = true, errorMessage = null) }
+            val started = withContext(Dispatchers.IO) {
+                mediaEngine.playStream(
+                    owner = MediaPlaybackOwner.MUSIC,
+                    streamUrl = refreshedUrl,
+                    startPositionMs = resumePosMs
+                )
+            }
+            if (started) {
+                startProgressMonitor(updatedItem)
+            } else {
+                scheduleAudioAutoRetry(resumePosMs = resumePosMs, reason = "playStream restart failed")
+            }
+        }
+        return true
+    }
+
+    private fun rebuildStreamUrlForRetry(item: AudioQueueItem): String {
+        val srv = tokenManager?.getServerUri()?.trim()?.trimEnd('/').orEmpty()
+        val tok = tokenManager?.getAccessToken().orEmpty()
+        if (srv.isBlank()) return item.streamUrl
+        return if (item.isLibraryTrack && item.id != null) {
+            AaxionUrlBuilder.buildMusicStreamUrl(srv, item.id!!, tok)
+        } else {
+            AaxionUrlBuilder.buildStreamUrl(srv, item.rawPath, tok)
+        }
+    }
+}
+
+internal val DESKTOP_AUDIO_RETRY_DELAYS_MS = longArrayOf(1_500L, 3_000L, 5_000L, 8_000L)
+
+internal fun nextAudioRetryDelayMs(attempt: Int): Long? =
+    if (attempt in DESKTOP_AUDIO_RETRY_DELAYS_MS.indices) DESKTOP_AUDIO_RETRY_DELAYS_MS[attempt] else null
+
+internal fun isPrematureAudioCompletion(
+    currentPositionMs: Long,
+    durationMs: Long,
+    isHttpStream: Boolean
+): Boolean {
+    if (!isHttpStream || durationMs <= 30_000L) return false
+    return currentPositionMs > 1_000L &&
+        currentPositionMs < (durationMs * 0.85).toLong() &&
+        (durationMs - currentPositionMs) > 30_000L
 }
