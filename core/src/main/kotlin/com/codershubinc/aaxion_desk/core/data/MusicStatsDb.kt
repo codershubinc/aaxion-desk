@@ -29,6 +29,7 @@ data class LocalPlaySessionRecord(
     @SerializedName("listened_ms") val listenedMs: Long = 0L,
     @SerializedName("duration_ms") val durationMs: Long = 0L,
     @SerializedName("counted_play") val countedPlay: Boolean = false,
+    @SerializedName("play_count_weight") val playCountWeight: Int = 1,
     @SerializedName("completed") val completed: Boolean = false,
     @SerializedName("dirty") val dirty: Boolean = true,
     @SerializedName("synced_listened_ms") val syncedListenedMs: Long = 0L,
@@ -127,6 +128,7 @@ class MusicStatsDb(
                             listened_ms INTEGER NOT NULL DEFAULT 0,
                             duration_ms INTEGER NOT NULL DEFAULT 0,
                             counted_play INTEGER NOT NULL DEFAULT 0,
+                            play_count_weight INTEGER NOT NULL DEFAULT 1,
                             completed INTEGER NOT NULL DEFAULT 0,
                             dirty INTEGER NOT NULL DEFAULT 1,
                             synced_listened_ms INTEGER NOT NULL DEFAULT 0,
@@ -180,6 +182,18 @@ class MusicStatsDb(
                         )
                         """.trimIndent()
                     )
+                    var hasWeightCol = false
+                    st.executeQuery("PRAGMA table_info(local_play_sessions)").use { rs ->
+                        while (rs.next()) {
+                            if (rs.getString("name") == "play_count_weight") {
+                                hasWeightCol = true
+                                break
+                            }
+                        }
+                    }
+                    if (!hasWeightCol) {
+                        st.execute("ALTER TABLE local_play_sessions ADD COLUMN play_count_weight INTEGER NOT NULL DEFAULT 1")
+                    }
                 }
             }
         }
@@ -237,10 +251,12 @@ class MusicStatsDb(
         val artistsJson = gson.toJson(record.artists)
         val requestedListened = record.listenedMs.coerceAtLeast(0L)
         val requestedCounted = if (record.countedPlay) 1 else 0
+        val requestedWeight = record.playCountWeight.coerceAtLeast(1)
         val requestedCompleted = if (record.completed) 1 else 0
 
         var existingListened = 0L
         var existingCounted = 0
+        var existingWeight = 1
         var existingCompleted = 0
         var existingSyncedListened = 0L
         var existingSyncedCounted = 0
@@ -248,7 +264,7 @@ class MusicStatsDb(
 
         conn.prepareStatement(
             """
-            SELECT listened_ms, counted_play, completed, synced_listened_ms, synced_counted
+            SELECT listened_ms, counted_play, COALESCE(play_count_weight, 1) AS play_count_weight, completed, synced_listened_ms, synced_counted
             FROM local_play_sessions
             WHERE session_id = ?
             """.trimIndent()
@@ -259,6 +275,7 @@ class MusicStatsDb(
                     exists = true
                     existingListened = rs.getLong("listened_ms")
                     existingCounted = rs.getInt("counted_play")
+                    existingWeight = rs.getInt("play_count_weight").coerceAtLeast(1)
                     existingCompleted = rs.getInt("completed")
                     existingSyncedListened = rs.getLong("synced_listened_ms")
                     existingSyncedCounted = rs.getInt("synced_counted")
@@ -268,6 +285,7 @@ class MusicStatsDb(
 
         val finalListened = if (exists) maxOf(existingListened, requestedListened) else requestedListened
         val finalCounted = if (exists) maxOf(existingCounted, requestedCounted) else requestedCounted
+        val finalWeight = if (exists) maxOf(existingWeight, requestedWeight) else requestedWeight
         val finalCompleted = if (exists) maxOf(existingCompleted, requestedCompleted) else requestedCompleted
 
         val finalSyncedListened = if (fromServerPull) {
@@ -298,8 +316,8 @@ class MusicStatsDb(
             INSERT INTO local_play_sessions (
                 session_id, song_key, track_id, raw_path, title, artists_json, album, source_app,
                 started_at_ms, date_local, tz_offset_min, listened_ms, duration_ms,
-                counted_play, completed, dirty, synced_listened_ms, synced_counted, updated_at_ms
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                counted_play, play_count_weight, completed, dirty, synced_listened_ms, synced_counted, updated_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(session_id) DO UPDATE SET
                 track_id = CASE WHEN excluded.track_id > 0 THEN excluded.track_id ELSE local_play_sessions.track_id END,
                 raw_path = CASE WHEN excluded.raw_path != '' THEN excluded.raw_path ELSE local_play_sessions.raw_path END,
@@ -309,6 +327,7 @@ class MusicStatsDb(
                 duration_ms = MAX(local_play_sessions.duration_ms, excluded.duration_ms),
                 listened_ms = excluded.listened_ms,
                 counted_play = excluded.counted_play,
+                play_count_weight = MAX(COALESCE(local_play_sessions.play_count_weight, 1), excluded.play_count_weight),
                 completed = excluded.completed,
                 dirty = excluded.dirty,
                 synced_listened_ms = excluded.synced_listened_ms,
@@ -330,18 +349,22 @@ class MusicStatsDb(
             ps.setLong(12, finalListened)
             ps.setLong(13, record.durationMs.coerceAtLeast(0L))
             ps.setInt(14, finalCounted)
-            ps.setInt(15, finalCompleted)
-            ps.setInt(16, dirtyInt)
-            ps.setLong(17, finalSyncedListened)
-            ps.setInt(18, finalSyncedCounted)
-            ps.setLong(19, record.updatedAtMs)
+            ps.setInt(15, finalWeight)
+            ps.setInt(16, finalCompleted)
+            ps.setInt(17, dirtyInt)
+            ps.setLong(18, finalSyncedListened)
+            ps.setInt(19, finalSyncedCounted)
+            ps.setLong(20, record.updatedAtMs)
             ps.executeUpdate()
         }
 
         val deltaListened = (finalListened - existingListened).coerceAtLeast(0L)
-        val deltaCounted = (finalCounted - existingCounted).coerceAtLeast(0)
+        val oldPlayUnits = if (exists && existingCounted == 1) existingWeight.toLong() else 0L
+        val newPlayUnits = if (finalCounted == 1) finalWeight.toLong() else 0L
+        val deltaPlays = (newPlayUnits - oldPlayUnits).coerceAtLeast(0L)
+        val isLegacySeed = record.sessionId.startsWith("klient_seed:") || record.sessionId.startsWith("synkerd_seed:")
 
-        if (!exists || deltaListened > 0L || deltaCounted > 0) {
+        if (!exists || deltaListened > 0L || deltaPlays > 0L) {
             conn.prepareStatement(
                 """
                 INSERT INTO local_song_stats (
@@ -363,30 +386,32 @@ class MusicStatsDb(
                 ps.setString(3, record.title)
                 ps.setString(4, artistsJson)
                 ps.setString(5, record.album)
-                ps.setLong(6, deltaCounted.toLong())
+                ps.setLong(6, deltaPlays)
                 ps.setLong(7, deltaListened)
                 ps.setLong(8, record.startedAtMs)
                 ps.setLong(9, record.startedAtMs)
-                ps.setLong(10, deltaCounted.toLong())
+                ps.setLong(10, deltaPlays)
                 ps.setLong(11, deltaListened)
                 ps.executeUpdate()
             }
 
-            conn.prepareStatement(
-                """
-                INSERT INTO local_daily_stats (date_local, play_count, total_listen_ms)
-                VALUES (?, ?, ?)
-                ON CONFLICT(date_local) DO UPDATE SET
-                    play_count = local_daily_stats.play_count + ?,
-                    total_listen_ms = local_daily_stats.total_listen_ms + ?
-                """.trimIndent()
-            ).use { ps ->
-                ps.setString(1, record.dateLocal)
-                ps.setLong(2, deltaCounted.toLong())
-                ps.setLong(3, deltaListened)
-                ps.setLong(4, deltaCounted.toLong())
-                ps.setLong(5, deltaListened)
-                ps.executeUpdate()
+            if (!isLegacySeed) {
+                conn.prepareStatement(
+                    """
+                    INSERT INTO local_daily_stats (date_local, play_count, total_listen_ms)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(date_local) DO UPDATE SET
+                        play_count = local_daily_stats.play_count + ?,
+                        total_listen_ms = local_daily_stats.total_listen_ms + ?
+                    """.trimIndent()
+                ).use { ps ->
+                    ps.setString(1, record.dateLocal)
+                    ps.setLong(2, deltaPlays)
+                    ps.setLong(3, deltaListened)
+                    ps.setLong(4, deltaPlays)
+                    ps.setLong(5, deltaListened)
+                    ps.executeUpdate()
+                }
             }
         }
     }
@@ -761,6 +786,7 @@ class MusicStatsDb(
             listenedMs = rs.getLong("listened_ms"),
             durationMs = rs.getLong("duration_ms"),
             countedPlay = rs.getInt("counted_play") == 1,
+            playCountWeight = runCatching { rs.getInt("play_count_weight") }.getOrDefault(1).coerceAtLeast(1),
             completed = rs.getInt("completed") == 1,
             dirty = rs.getInt("dirty") == 1,
             syncedListenedMs = rs.getLong("synced_listened_ms"),
@@ -771,6 +797,7 @@ class MusicStatsDb(
 
     companion object {
         const val META_LAST_MUSIC_PULL_MS = "last_music_pull_ms"
+        const val META_PULL_CURSOR_V2_DONE = "pull_cursor_v2_done"
         const val META_LAST_PLAYBACK_PULL_MS = "last_playback_pull_ms"
         const val META_LAST_BACKUP_MS = "last_backup_ms"
         const val META_SERVER_SYNC_SUPPORTED = "server_sync_supported"

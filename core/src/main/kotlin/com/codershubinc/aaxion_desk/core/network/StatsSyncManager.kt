@@ -350,18 +350,22 @@ class StatsSyncManager(
             // Best-effort offline tolerance
         }
 
-        // 2. Pull historical music sessions from server using incremental watermark (limit=200)
+        // 2. Pull historical music sessions from server using deterministic cursor pagination
         try {
-            var sinceMs = if (fullResync || statsDb.getAllSessions(limit = 1).isEmpty()) {
+            val backfillDone = statsDb.getMeta(MusicStatsDb.META_PULL_CURSOR_V2_DONE) == "true"
+            var cursorSinceMs = if (fullResync || !backfillDone || statsDb.getAllSessions(limit = 1).isEmpty()) {
                 0L
             } else {
                 statsDb.getMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS)?.toLongOrNull() ?: 0L
             }
+            var afterEventId = ""
             var pages = 0
-            while (pages < MAX_PULL_PAGES) {
+            var lastServerTimeMs = 0L
+            while (pages < 100) {
                 pages++
                 val pullResp = api.pullMusicStats(
-                    sinceMs = sinceMs,
+                    sinceMs = cursorSinceMs,
+                    afterEventId = afterEventId.takeIf { it.isNotBlank() },
                     limit = PULL_PAGE_SIZE,
                     scope = "user",
                     token = bearer
@@ -373,17 +377,37 @@ class StatsSyncManager(
                 if (!pullResp.isSuccessful) break
                 val body = pullResp.body() ?: break
                 markServerSupported(body.serverTimeMs)
+                if (body.serverTimeMs > 0L) {
+                    lastServerTimeMs = maxOf(lastServerTimeMs, body.serverTimeMs)
+                }
                 val mapped = body.events.mapNotNull { it.toLocalPlaySessionRecord() }
                 if (mapped.isNotEmpty()) {
                     statsDb.mergePulledSessions(mapped, markUnsyncedDirty = false)
-                    val maxPlayed = body.events.maxOfOrNull { it.playedAtMs } ?: sinceMs
-                    sinceMs = maxOf(sinceMs, maxPlayed)
-                    statsDb.setMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS, sinceMs.toString())
-                    _status.value = _status.value.copy(lastPullMs = sinceMs)
                     restoredAny = true
                 }
-                // Continue paging only while server returns a full page.
-                if (body.events.size < PULL_PAGE_SIZE && !body.hasMore) break
+
+                val pageExhausted = !body.hasMore && body.events.size < PULL_PAGE_SIZE
+                if (pageExhausted || body.events.isEmpty()) {
+                    val finalWatermark = maxOf(cursorSinceMs, lastServerTimeMs, nowMsProvider())
+                    statsDb.setMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS, finalWatermark.toString())
+                    statsDb.setMeta(MusicStatsDb.META_PULL_CURSOR_V2_DONE, "true")
+                    _status.value = _status.value.copy(lastPullMs = finalWatermark)
+                    break
+                }
+
+                val nextSince = body.nextSinceMs.takeIf { it > 0L }
+                    ?: body.events.maxOfOrNull { it.updatedAtMs }
+                    ?: cursorSinceMs
+                val nextAfter = body.nextAfterEventId.ifBlank {
+                    body.events.lastOrNull()?.eventId.orEmpty()
+                }
+                if (nextSince == cursorSinceMs && nextAfter == afterEventId) {
+                    cursorSinceMs = nextSince + 1L
+                    afterEventId = ""
+                } else {
+                    cursorSinceMs = nextSince
+                    afterEventId = nextAfter
+                }
             }
         } catch (ce: CancellationException) {
             throw ce
@@ -691,7 +715,7 @@ class StatsSyncManager(
                         listenedMs = rec.listenedMs,
                         durationMs = rec.durationMs,
                         countedPlay = rec.countedPlay,
-                        playCountWeight = if (rec.countedPlay) 1 else 0,
+                        playCountWeight = if (rec.countedPlay) rec.playCountWeight.coerceAtLeast(1) else 0,
                         completed = rec.completed,
                         hasArtwork = rec.trackId > 0L
                     )

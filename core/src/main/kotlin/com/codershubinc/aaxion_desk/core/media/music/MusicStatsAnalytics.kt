@@ -85,11 +85,13 @@ object MusicStatsAnalytics {
 
         sessions.forEach { rec ->
             if (rec.dirty) unsyncedCount++
-            if (rec.dateLocal == todayStr) {
-                if (rec.countedPlay) todayPlays++
+            val isLegacySeed = rec.sessionId.startsWith("klient_seed:") || rec.sessionId.startsWith("synkerd_seed:")
+            val recPlays = if (rec.countedPlay) rec.playCountWeight.coerceAtLeast(1).toLong() else 0L
+            if (!isLegacySeed && rec.dateLocal == todayStr) {
+                todayPlays += recPlays
                 todayListenMs += rec.listenedMs.coerceAtLeast(0L)
             }
-            if (rec.countedPlay || rec.listenedMs > 0L) {
+            if (!isLegacySeed && (rec.countedPlay || rec.listenedMs > 0L)) {
                 runCatching { LocalDate.parse(rec.dateLocal) }.getOrNull()?.let(allActiveDates::add)
             }
         }
@@ -127,12 +129,15 @@ object MusicStatsAnalytics {
 
         filtered.forEach { rec ->
             val listen = rec.listenedMs.coerceAtLeast(0L)
-            val playInc = if (rec.countedPlay) 1L else 0L
+            val playInc = if (rec.countedPlay) rec.playCountWeight.coerceAtLeast(1).toLong() else 0L
+            val isLegacySeed = rec.sessionId.startsWith("klient_seed:") || rec.sessionId.startsWith("synkerd_seed:")
             totalPlays += playInc
             totalListenMs += listen
 
-            val prevDay = dailyAgg[rec.dateLocal]
-            dailyAgg[rec.dateLocal] = ((prevDay?.first ?: 0L) + playInc) to ((prevDay?.second ?: 0L) + listen)
+            if (!isLegacySeed) {
+                val prevDay = dailyAgg[rec.dateLocal]
+                dailyAgg[rec.dateLocal] = ((prevDay?.first ?: 0L) + playInc) to ((prevDay?.second ?: 0L) + listen)
+            }
 
             val artistDisplay = rec.artists.filter { it.isNotBlank() }.joinToString(", ")
                 .ifBlank { "Unknown Artist" }

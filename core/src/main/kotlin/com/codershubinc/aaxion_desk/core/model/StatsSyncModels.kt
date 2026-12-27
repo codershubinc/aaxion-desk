@@ -16,6 +16,7 @@ private fun safeStringList(raw: Any?): List<String> =
 
 data class MusicPlaySyncEvent(
     @SerializedName("eventId") val eventId: String,
+    @SerializedName("deviceId") val deviceId: String = "",
     @SerializedName("songKey") val songKey: String,
     @SerializedName("trackId") val trackId: Long = 0L,
     @SerializedName("rawPath") val rawPath: String = "",
@@ -31,7 +32,8 @@ data class MusicPlaySyncEvent(
     @SerializedName("countedPlay") val countedPlay: Boolean,
     @SerializedName("playCountWeight") val playCountWeight: Int = if (countedPlay) 1 else 0,
     @SerializedName("completed") val completed: Boolean,
-    @SerializedName("hasArtwork") val hasArtwork: Boolean = false
+    @SerializedName("hasArtwork") val hasArtwork: Boolean = false,
+    @SerializedName("updatedAtMs") val updatedAtMs: Long = 0L
 )
 
 data class MusicStatsSyncRequest(
@@ -58,7 +60,9 @@ data class RemoteDailySummaryDto(
 data class MusicStatsPullResponse(
     @SerializedName("events") val events: List<MusicPlaySyncEvent> = emptyList(),
     @SerializedName("serverTimeMs") val serverTimeMs: Long = 0L,
-    @SerializedName("hasMore") val hasMore: Boolean = false
+    @SerializedName("hasMore") val hasMore: Boolean = false,
+    @SerializedName("nextSinceMs") val nextSinceMs: Long = 0L,
+    @SerializedName("nextAfterEventId") val nextAfterEventId: String = ""
 )
 
 data class PlaybackSyncItem(
@@ -398,11 +402,12 @@ fun MusicPlaySyncEvent.toLocalPlaySessionRecord(): LocalPlaySessionRecord? {
         listenedMs = listenedMs,
         durationMs = durationMs,
         countedPlay = countedPlay,
+        playCountWeight = playCountWeight.coerceAtLeast(1),
         completed = completed,
         dirty = false,
         syncedListenedMs = listenedMs,
         syncedCounted = countedPlay,
-        updatedAtMs = playedAtMs
+        updatedAtMs = updatedAtMs.takeIf { it > 0L } ?: playedAtMs
     )
 }
 
