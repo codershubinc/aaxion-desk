@@ -182,4 +182,72 @@ class OmdbClientServerTest {
         assertTrue(res401 is ServerImdbResult.AuthError)
         assertEquals(ServerImdbStatus.AUTH_REQUIRED, client.serverStatus.value)
     }
+
+    @Test
+    fun savesManualCustomInfoWithPosterUrlAndPersistsToCache() = runBlocking {
+        val lastCustomBody = AtomicReference("")
+        val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/api/v1/imdb/cache") { exchange ->
+                lastCustomBody.set(exchange.requestBody.bufferedReader().readText())
+                val json = """
+                    {
+                      "cached": false,
+                      "data": {
+                        "id": 9,
+                        "filename": "Custom.Doc.mkv",
+                        "searchTitle": "Custom Documentary",
+                        "title": "Custom Documentary",
+                        "imdbId": "",
+                        "year": "2025",
+                        "type": "movie",
+                        "poster": "https://example.com/custom.jpg",
+                        "imdbRating": "8.9",
+                        "plot": "Handcrafted notes",
+                        "isCustom": true
+                      }
+                    }
+                """.trimIndent().toByteArray()
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(200, json.size.toLong())
+                exchange.responseBody.use { it.write(json) }
+            }
+            start()
+        }
+        server = httpServer
+
+        val dir = tempFolder.newFolder("imdb-manual").toPath()
+        val baseUrl = "http://127.0.0.1:${httpServer.address.port}"
+        val prefs = PreferencesStore(dir).apply { setServerUri(baseUrl) }
+        val tokenManager = TokenManager(dir).apply {
+            saveSession(baseUrl, masterToken = "m1", accessToken = "tok1", username = "swap")
+        }
+        val db = OmdbMetadataCacheDb(dir)
+        val client = OmdbClient(prefs, db, tokenManager)
+
+        val badPoster = client.saveCustomManualMetadataResult(
+            fileName = "Custom.Doc.mkv",
+            rawPath = "/Movies/Custom.Doc.mkv",
+            title = "Custom Documentary",
+            posterUrl = "ftp://bad.example/p.jpg"
+        )
+        assertTrue(badPoster is ServerImdbResult.Failure)
+
+        val res = client.saveCustomManualMetadataResult(
+            fileName = "Custom.Doc.mkv",
+            rawPath = "/Movies/Custom.Doc.mkv",
+            title = "Custom Documentary",
+            year = "2025",
+            posterUrl = "https://example.com/custom.jpg",
+            rating = "8.9",
+            plot = "Handcrafted notes"
+        )
+        assertTrue(res is ServerImdbResult.Success)
+        val item = (res as ServerImdbResult.Success).item
+        assertTrue(item.isCustom)
+        assertEquals("https://example.com/custom.jpg", item.posterUrl)
+        assertEquals("8.9", item.rating)
+        assertTrue(lastCustomBody.get().contains("\"manual\":true"))
+        assertTrue(lastCustomBody.get().contains("\"poster\":\"https://example.com/custom.jpg\""))
+        assertEquals("https://example.com/custom.jpg", db.getByPath("/Movies/Custom.Doc.mkv")?.posterUrl)
+    }
 }
