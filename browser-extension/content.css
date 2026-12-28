@@ -1,0 +1,450 @@
+/* Aaxion Music Browser Extension - In-page UI (AMOLED Emerald/Blue Theme) */
+
+.aaxion-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  user-select: none;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  backdrop-filter: blur(8px);
+}
+
+.aaxion-btn:hover {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  transform: translateY(-1px);
+}
+
+.aaxion-btn:active {
+  transform: scale(0.96);
+}
+
+.aaxion-btn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.aaxion-btn img.aaxion-logo-img {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
+/* Compact icon-only button for player bar & song rows */
+.aaxion-btn-icon {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.aaxion-btn-icon:hover {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #34d399;
+}
+
+.aaxion-player-bar-btn {
+  width: 38px;
+  height: 38px;
+  margin: 0 4px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+}
+
+.aaxion-player-bar-btn img.aaxion-logo-img {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+/* Row button subtle reveal until hovered or active */
+ytmusic-responsive-list-item-renderer .aaxion-row-btn {
+  opacity: 0.72;
+  margin-right: 4px;
+}
+
+ytmusic-responsive-list-item-renderer:hover .aaxion-row-btn,
+.aaxion-row-btn[data-aaxion-state="downloading"],
+.aaxion-row-btn[data-aaxion-state="success"],
+.aaxion-row-btn[data-aaxion-state="error"] {
+  opacity: 1;
+}
+
+/* Pill button for YTM headers & YT watch bar */
+.aaxion-btn-pill {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(59, 130, 246, 0.16));
+  border-color: rgba(16, 185, 129, 0.38);
+  color: #ecfdf5;
+}
+
+.aaxion-btn-pill:hover {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.32), rgba(59, 130, 246, 0.28));
+  border-color: #10b981;
+  color: #ffffff;
+}
+
+/* Live states */
+.aaxion-btn[data-aaxion-state="downloading"] {
+  border-color: rgba(59, 130, 246, 0.6);
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+  pointer-events: auto;
+}
+
+.aaxion-btn[data-aaxion-state="success"] {
+  border-color: rgba(16, 185, 129, 0.65);
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+.aaxion-btn[data-aaxion-state="error"] {
+  border-color: rgba(239, 68, 68, 0.6);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+
+@keyframes aaxion-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.aaxion-spin {
+  animation: aaxion-spin 0.9s linear infinite;
+}
+
+/* Floating Live Progress Dock */
+#aaxion-progress-dock {
+  position: fixed;
+  right: 20px;
+  bottom: 92px;
+  z-index: 2147483640;
+  width: 332px;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  pointer-events: none;
+}
+
+#aaxion-progress-dock.aaxion-dock-yt {
+  bottom: 24px;
+}
+
+.aaxion-toast {
+  pointer-events: auto;
+  background: rgba(5, 8, 15, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 12px 13px;
+  color: #f8fafc;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.aaxion-toast.status-success {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.aaxion-toast.status-error {
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.aaxion-toast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.aaxion-toast-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  min-width: 0;
+  flex: 1;
+}
+
+.aaxion-toast-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aaxion-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #3b82f6;
+  flex-shrink: 0;
+}
+
+.status-success .aaxion-dot {
+  background: #10b981;
+}
+
+.status-error .aaxion-dot {
+  background: #ef4444;
+}
+
+.status-partial_success .aaxion-dot {
+  background: #f59e0b;
+}
+
+.aaxion-toast-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.aaxion-toast-close {
+  background: transparent;
+  border: none;
+  color: #64748b;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+
+.aaxion-toast-close:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.aaxion-toast-msg {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aaxion-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.aaxion-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #3b82f6);
+  transition: width 0.22s ease;
+}
+
+.status-error .aaxion-progress-fill {
+  background: #ef4444;
+}
+
+.aaxion-progress-indeterminate {
+  width: 40% !important;
+  animation: aaxion-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes aaxion-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.aaxion-auth-cta {
+  margin-top: 2px;
+  align-self: flex-start;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.aaxion-auth-cta:hover {
+  background: rgba(245, 158, 11, 0.25);
+}
+
+/* Top-Right Floating Now-Playing Pill */
+#aaxion-now-playing-pill {
+  position: fixed;
+  top: 72px;
+  right: 18px;
+  z-index: 2147483635;
+  max-width: 340px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px 6px 9px;
+  border-radius: 999px;
+  background: rgba(5, 8, 15, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(14px);
+  transition: border-color 0.2s ease, opacity 0.2s ease;
+}
+
+#aaxion-now-playing-pill.status-success {
+  border-color: rgba(16, 185, 129, 0.5);
+}
+
+#aaxion-now-playing-pill.status-downloading {
+  border-color: rgba(59, 130, 246, 0.55);
+}
+
+#aaxion-now-playing-pill.status-error {
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+.aaxion-np-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.aaxion-np-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-right: 2px;
+}
+
+.aaxion-np-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 195px;
+  line-height: 1.25;
+}
+
+.aaxion-np-sub {
+  font-size: 10.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 195px;
+  line-height: 1.2;
+}
+
+#aaxion-now-playing-pill.status-success .aaxion-np-sub {
+  color: #6ee7b7;
+}
+
+.aaxion-np-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(59, 130, 246, 0.22));
+  color: #ecfdf5;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.aaxion-np-action:hover {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.4), rgba(59, 130, 246, 0.34));
+  border-color: #10b981;
+}
+
+.aaxion-np-action svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+#aaxion-now-playing-pill.status-success .aaxion-np-action {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #34d399;
+  cursor: default;
+}
+
+#aaxion-now-playing-pill.status-downloading .aaxion-np-action {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #93c5fd;
+}
+
+#aaxion-now-playing-pill.status-error .aaxion-np-action {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+}
+
+.aaxion-np-hide {
+  background: transparent;
+  border: none;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: none;
+}
+
+#aaxion-now-playing-pill:hover .aaxion-np-hide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aaxion-np-hide:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.08);
+}

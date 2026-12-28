@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aaxion Music</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #090e16;
+      --surface-2: #0f172a;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --emerald: #10b981;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      width: 380px;
+      min-height: 240px;
+      max-height: 580px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .auth-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .auth-pill.ok {
+      border-color: rgba(16, 185, 129, 0.4);
+      background: rgba(16, 185, 129, 0.12);
+      color: #6ee7b7;
+    }
+
+    .auth-pill.warn {
+      border-color: rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.12);
+      color: #fcd34d;
+    }
+
+    .auth-pill.err {
+      border-color: rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: currentColor;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .section-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .link-btn {
+      background: transparent;
+      border: none;
+      color: #60a5fa;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 6px;
+    }
+
+    .link-btn:hover {
+      background: rgba(59, 130, 246, 0.14);
+    }
+
+    label.field-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="url"] {
+      width: 100%;
+      background: #04070d;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 9px;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    input:focus {
+      border-color: var(--emerald);
+    }
+
+    .icon-toggle {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .icon-toggle:hover {
+      color: var(--text);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-primary {
+      width: 100%;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #ffffff;
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--emerald), var(--blue));
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-primary:hover {
+      opacity: 0.94;
+    }
+
+    .btn-primary:active {
+      transform: scale(0.985);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    .btn-secondary {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover {
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-row .btn-primary {
+      flex: 1;
+    }
+
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .feedback {
+      font-size: 11.5px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      display: none;
+    }
+
+    .feedback.visible {
+      display: block;
+    }
+
+    .feedback.ok {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+    }
+
+    .feedback.err {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
+    .downloads-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .dl-item {
+      background: #04070d;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .dl-item.status-success {
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .dl-item.status-error {
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .dl-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .dl-title {
+      font-size: 12px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .dl-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .status-success .dl-badge {
+      color: #34d399;
+    }
+
+    .status-error .dl-badge {
+      color: #f87171;
+    }
+
+    .status-downloading .dl-badge,
+    .status-starting .dl-badge {
+      color: #60a5fa;
+    }
+
+    .dl-msg {
+      font-size: 11px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--emerald), var(--blue));
+      transition: width 0.2s ease;
+    }
+
+    .status-error .progress-fill {
+      background: var(--red);
+    }
+
+    .progress-indeterminate {
+      width: 38% !important;
+      animation: popup-slide 1.1s ease-in-out infinite;
+    }
+
+    @keyframes popup-slide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(270%); }
+    }
+
+    .empty-state {
+      font-size: 11.5px;
+      color: var(--muted);
+      text-align: center;
+      padding: 12px 6px;
+    }
+
+    .settings-body.collapsed {
+      display: none;
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+
+    .preset-chip {
+      background: #04070d;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 7px;
+      padding: 3px 7px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .preset-chip:hover {
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <img src="icons/aaxion-48.png" alt="Aaxion" />
+      <div>
+        <div class="brand-title">Aaxion Music</div>
+        <div class="brand-sub">Direct YouTube &amp; YTM Sync</div>
+      </div>
+    </div>
+    <button id="authPill" class="auth-pill" type="button" title="Toggle Auth Settings">
+      <span class="dot"></span>
+      <span id="authPillText">Checking...</span>
+    </button>
+  </div>
+
+  <!-- Add URL Card -->
+  <div class="card">
+    <div class="section-head">
+      <span class="section-title">Quick Add</span>
+      <span id="detectedHint" class="hint"></span>
+    </div>
+    <div class="input-row">
+      <input
+        id="urlInput"
+        type="url"
+        placeholder="https://music.youtube.com/watch?v=..."
+        autocomplete="off"
+      />
+      <button id="clearUrlBtn" class="icon-toggle" type="button" title="Clear URL">✕</button>
+    </div>
+    <button id="addBtn" class="btn-primary" type="button">Add to Aaxion</button>
+  </div>
+
+  <!-- Live Downloads Card -->
+  <div class="card">
+    <div class="section-head">
+      <span class="section-title">Downloads</span>
+      <button id="clearDoneBtn" class="link-btn" type="button">Clear done</button>
+    </div>
+    <div id="downloadsList" class="downloads-list">
+      <div class="empty-state">Click any Aaxion button on YouTube Music or paste a link above.</div>
+    </div>
+  </div>
+
+  <!-- Auth & Master Token Card -->
+  <div class="card">
+    <div class="section-head">
+      <span class="section-title">Server &amp; Master Token</span>
+      <button id="toggleSettingsBtn" class="link-btn" type="button">Hide</button>
+    </div>
+    <div id="settingsBody" class="settings-body">
+      <div style="margin-bottom: 8px;">
+        <div class="section-head" style="margin-bottom: 4px;">
+          <label class="field-label" for="serverUrlInput" style="margin-bottom: 0;">Aaxion Server URL</label>
+          <button id="autoDetectBtn" class="link-btn" type="button">Auto-Detect</button>
+        </div>
+        <input
+          id="serverUrlInput"
+          type="url"
+          placeholder="http://127.0.0.1:8080"
+          autocomplete="off"
+        />
+        <div class="preset-row">
+          <button class="preset-chip" type="button" data-url="http://127.0.0.1:8080">127.0.0.1:8080</button>
+          <button class="preset-chip" type="button" data-url="http://192.168.1.150:8080">192.168.1.150:8080</button>
+          <button class="preset-chip" type="button" data-url="https://aaxioncdn.codershubinc.com">CDN (HTTPS)</button>
+        </div>
+      </div>
+      <div style="margin-bottom: 9px;">
+        <label class="field-label" for="masterTokenInput">Master Token</label>
+        <div class="input-row">
+          <input
+            id="masterTokenInput"
+            type="password"
+            placeholder="Paste server master token..."
+            autocomplete="off"
+          />
+          <button id="toggleTokenVisBtn" class="icon-toggle" type="button">Show</button>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button id="saveAuthBtn" class="btn-primary" type="button">Save &amp; Generate Token</button>
+        <button id="refreshTokenBtn" class="btn-secondary" type="button" title="Re-generate access token using saved Master Token">Refresh</button>
+      </div>
+      <div id="authFeedback" class="feedback" style="margin-top: 8px;"></div>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

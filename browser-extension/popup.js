@@ -1,0 +1,347 @@
+const ext = typeof browser !== "undefined" ? browser : chrome;
+
+const authPill = document.getElementById("authPill");
+const authPillText = document.getElementById("authPillText");
+const detectedHint = document.getElementById("detectedHint");
+const urlInput = document.getElementById("urlInput");
+const clearUrlBtn = document.getElementById("clearUrlBtn");
+const addBtn = document.getElementById("addBtn");
+const clearDoneBtn = document.getElementById("clearDoneBtn");
+const downloadsList = document.getElementById("downloadsList");
+
+const toggleSettingsBtn = document.getElementById("toggleSettingsBtn");
+const settingsBody = document.getElementById("settingsBody");
+const serverUrlInput = document.getElementById("serverUrlInput");
+const masterTokenInput = document.getElementById("masterTokenInput");
+const toggleTokenVisBtn = document.getElementById("toggleTokenVisBtn");
+const saveAuthBtn = document.getElementById("saveAuthBtn");
+const refreshTokenBtn = document.getElementById("refreshTokenBtn");
+const autoDetectBtn = document.getElementById("autoDetectBtn");
+const authFeedback = document.getElementById("authFeedback");
+
+async function requestHostPermissionFor(url) {
+  try {
+    if (!ext.permissions?.request || !url) return;
+    const parsed = new URL(/^https?:\/\//i.test(url) ? url : `http://${url}`);
+    const origins = [
+      `${parsed.origin}/*`,
+      "http://127.0.0.1:8080/*",
+      "http://localhost:8080/*",
+      "https://aaxioncdn.codershubinc.com/*",
+    ];
+    if (ext.permissions.contains) {
+      const already = await ext.permissions.contains({ origins });
+      if (already) return;
+    }
+    await ext.permissions.request({ origins });
+  } catch (_) {}
+}
+
+let settingsExpanded = true;
+
+function setSettingsExpanded(expanded) {
+  settingsExpanded = expanded;
+  settingsBody.classList.toggle("collapsed", !expanded);
+  toggleSettingsBtn.textContent = expanded ? "Hide" : "Configure";
+}
+
+function showAuthFeedback(msg, isError = false) {
+  if (!msg) {
+    authFeedback.className = "feedback";
+    authFeedback.textContent = "";
+    return;
+  }
+  authFeedback.textContent = msg;
+  authFeedback.className = `feedback visible ${isError ? "err" : "ok"}`;
+}
+
+function updateAuthPill(settings) {
+  if (!settings) return;
+  if (settings.hasAccessToken && settings.hasMasterToken) {
+    authPill.className = "auth-pill ok";
+    authPillText.textContent = "Connected";
+  } else if (settings.hasAccessToken) {
+    authPill.className = "auth-pill ok";
+    authPillText.textContent = "Token Ready";
+  } else if (settings.hasMasterToken) {
+    authPill.className = "auth-pill warn";
+    authPillText.textContent = "Needs Refresh";
+  } else {
+    authPill.className = "auth-pill err";
+    authPillText.textContent = "Set Master Token";
+  }
+}
+
+function renderDownloads(downloads) {
+  if (!Array.isArray(downloads) || downloads.length === 0) {
+    downloadsList.innerHTML =
+      '<div class="empty-state">Click any Aaxion button on YouTube Music or paste a link above.</div>';
+    return;
+  }
+
+  downloadsList.innerHTML = "";
+  for (const item of downloads) {
+    const isActive =
+      item.status === "queued" ||
+      item.status === "starting" ||
+      item.status === "downloading";
+
+    const card = document.createElement("div");
+    card.className = `dl-item status-${item.status || "queued"}`;
+
+    const top = document.createElement("div");
+    top.className = "dl-top";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "dl-title";
+    titleEl.textContent = item.title || item.url;
+
+    const badgeEl = document.createElement("span");
+    badgeEl.className = "dl-badge";
+    if (item.total > 1) {
+      badgeEl.textContent = `${item.current || 0}/${item.total}`;
+    } else if (item.status === "success") {
+      badgeEl.textContent = "Done";
+    } else if (item.status === "partial_success") {
+      badgeEl.textContent = `${item.downloaded}/${item.total}`;
+    } else if (item.status === "error") {
+      badgeEl.textContent = "Failed";
+    } else {
+      badgeEl.textContent = "Working";
+    }
+
+    top.append(titleEl, badgeEl);
+
+    const msgEl = document.createElement("div");
+    msgEl.className = "dl-msg";
+    msgEl.textContent = item.message || "";
+    msgEl.title = item.message || "";
+
+    const track = document.createElement("div");
+    track.className = "progress-track";
+    const fill = document.createElement("div");
+    fill.className = "progress-fill";
+
+    if (isActive && (!item.total || item.total <= 1) && !item.current) {
+      fill.classList.add("progress-indeterminate");
+    } else if (item.status === "success" || item.status === "error") {
+      fill.style.width = "100%";
+    } else if (item.total > 0) {
+      const pct = Math.min(100, Math.round((item.current / item.total) * 100));
+      fill.style.width = `${Math.max(8, pct)}%`;
+    } else {
+      fill.style.width = "20%";
+    }
+
+    track.appendChild(fill);
+    card.append(top, msgEl, track);
+    downloadsList.appendChild(card);
+  }
+}
+
+async function detectActiveTabMedia() {
+  try {
+    const tabs = await ext.tabs.query({ active: true, currentWindow: true });
+    const tab = tabs?.[0];
+    if (!tab) return;
+
+    if (tab.id != null) {
+      try {
+        const pageInfo = await ext.tabs.sendMessage(tab.id, {
+          type: "GET_PAGE_MEDIA",
+        });
+        if (pageInfo?.playingUrl) {
+          urlInput.value = pageInfo.playingUrl;
+          urlInput.dataset.titleHint = pageInfo.playingTitle || "";
+          detectedHint.textContent = pageInfo.playingTitle
+            ? `Detected: ${pageInfo.playingTitle}`
+            : "Detected playing track";
+          return;
+        }
+        if (pageInfo?.pageUrl) {
+          urlInput.value = pageInfo.pageUrl;
+          detectedHint.textContent = "Detected page URL";
+          return;
+        }
+      } catch (_) {
+        // Content script may not be loaded on non-YT pages
+      }
+    }
+
+    if (
+      tab.url &&
+      (tab.url.includes("youtube.com") || tab.url.includes("youtu.be"))
+    ) {
+      urlInput.value = tab.url;
+      urlInput.dataset.titleHint = tab.title || "";
+      detectedHint.textContent = "Current tab";
+    }
+  } catch (_) {}
+}
+
+async function hydrateState() {
+  const res = await ext.runtime.sendMessage({ type: "GET_STATE" });
+  if (!res?.ok) return;
+
+  const s = res.settings || {};
+  serverUrlInput.value = s.serverUrl || "http://127.0.0.1:8080";
+  if (s.masterToken && !masterTokenInput.value) {
+    masterTokenInput.value = s.masterToken;
+  }
+
+  updateAuthPill(s);
+  setSettingsExpanded(!s.hasAccessToken || !s.hasMasterToken);
+  renderDownloads(res.downloads || []);
+}
+
+authPill.addEventListener("click", () => {
+  setSettingsExpanded(!settingsExpanded);
+});
+
+toggleSettingsBtn.addEventListener("click", () => {
+  setSettingsExpanded(!settingsExpanded);
+});
+
+toggleTokenVisBtn.addEventListener("click", () => {
+  const isPwd = masterTokenInput.type === "password";
+  masterTokenInput.type = isPwd ? "text" : "password";
+  toggleTokenVisBtn.textContent = isPwd ? "Hide" : "Show";
+});
+
+clearUrlBtn.addEventListener("click", () => {
+  urlInput.value = "";
+  delete urlInput.dataset.titleHint;
+  detectedHint.textContent = "";
+  urlInput.focus();
+});
+
+addBtn.addEventListener("click", async () => {
+  const url = urlInput.value.trim();
+  if (!url) {
+    urlInput.focus();
+    return;
+  }
+  addBtn.disabled = true;
+  addBtn.textContent = "Queueing...";
+  try {
+    const res = await ext.runtime.sendMessage({
+      type: "ADD_MUSIC",
+      url,
+      title: urlInput.dataset.titleHint || "",
+    });
+    if (!res?.ok) {
+      showAuthFeedback(res?.error || "Failed to start download", true);
+      setSettingsExpanded(true);
+    }
+  } catch (err) {
+    showAuthFeedback(err?.message || "Failed to queue download", true);
+  } finally {
+    addBtn.disabled = false;
+    addBtn.textContent = "Add to Aaxion";
+  }
+});
+
+clearDoneBtn.addEventListener("click", async () => {
+  const res = await ext.runtime.sendMessage({ type: "CLEAR_COMPLETED" });
+  if (res?.ok) {
+    renderDownloads(res.downloads);
+  }
+});
+
+document.querySelectorAll(".preset-chip[data-url]").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    serverUrlInput.value = chip.dataset.url || "";
+    showAuthFeedback("");
+  });
+});
+
+autoDetectBtn?.addEventListener("click", async () => {
+  autoDetectBtn.disabled = true;
+  autoDetectBtn.textContent = "Probing...";
+  showAuthFeedback("");
+  await requestHostPermissionFor(serverUrlInput.value.trim());
+  try {
+    const res = await ext.runtime.sendMessage({
+      type: "AUTO_DETECT_SERVER",
+      preferredUrl: serverUrlInput.value.trim(),
+    });
+    if (!res?.ok) {
+      showAuthFeedback(res?.error || "Could not reach any server", true);
+      return;
+    }
+    serverUrlInput.value = res.serverUrl;
+    showAuthFeedback(`Connected to ${res.serverUrl}`, false);
+  } catch (err) {
+    showAuthFeedback(err?.message || "Auto-detect failed", true);
+  } finally {
+    autoDetectBtn.disabled = false;
+    autoDetectBtn.textContent = "Auto-Detect";
+  }
+});
+
+saveAuthBtn.addEventListener("click", async () => {
+  const serverUrl = serverUrlInput.value.trim();
+  const masterToken = masterTokenInput.value.trim();
+  saveAuthBtn.disabled = true;
+  saveAuthBtn.textContent = masterToken ? "Generating..." : "Saving...";
+  showAuthFeedback("");
+  await requestHostPermissionFor(serverUrl);
+
+  try {
+    const res = await ext.runtime.sendMessage({
+      type: "SAVE_AUTH",
+      serverUrl,
+      masterToken,
+      generateToken: Boolean(masterToken),
+    });
+    if (!res?.ok) {
+      showAuthFeedback(res?.error || "Failed to save auth settings", true);
+      return;
+    }
+    if (res.serverUrl) {
+      serverUrlInput.value = res.serverUrl;
+    }
+    updateAuthPill(res);
+    showAuthFeedback(
+      res.hasAccessToken
+        ? `Access token generated via ${res.serverUrl || serverUrl}.`
+        : "Server URL saved. Enter Master Token to authenticate.",
+      false
+    );
+  } catch (err) {
+    showAuthFeedback(err?.message || "Connection error", true);
+  } finally {
+    saveAuthBtn.disabled = false;
+    saveAuthBtn.textContent = "Save & Generate Token";
+  }
+});
+
+refreshTokenBtn.addEventListener("click", async () => {
+  refreshTokenBtn.disabled = true;
+  refreshTokenBtn.textContent = "...";
+  showAuthFeedback("");
+  try {
+    const res = await ext.runtime.sendMessage({ type: "REFRESH_TOKEN" });
+    if (!res?.ok) {
+      showAuthFeedback(res?.error || "Refresh failed", true);
+      return;
+    }
+    updateAuthPill(res);
+    showAuthFeedback("Access token refreshed.", false);
+  } catch (err) {
+    showAuthFeedback(err?.message || "Refresh failed", true);
+  } finally {
+    refreshTokenBtn.disabled = false;
+    refreshTokenBtn.textContent = "Refresh";
+  }
+});
+
+ext.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === "DOWNLOADS_UPDATED") {
+    renderDownloads(msg.downloads);
+    hydrateState();
+  }
+});
+
+hydrateState();
+detectActiveTabMedia();
