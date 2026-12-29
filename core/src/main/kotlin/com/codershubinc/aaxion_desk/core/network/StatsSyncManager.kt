@@ -187,7 +187,7 @@ class StatsSyncManager(
         _status.value = _status.value.copy(
             serverSupport = ServerSyncSupport.UNSUPPORTED_PRE_UPGRADE,
             isSyncing = false,
-            statusNote = "Local mode (server returned HTTP $httpCode)"
+            statusNote = "Local mode (stats sync not supported on this server)"
         )
     }
 
@@ -554,10 +554,15 @@ class StatsSyncManager(
             val resp = apiServiceProvider(baseUri).downloadMusicStatsBackup("Bearer $token")
             if (resp.code() == 404 || resp.code() == 501) {
                 markUnsupportedPreUpgrade(resp.code())
-                error("Server backup endpoint returned HTTP ${resp.code()}")
+                error("Server backup is not available on this server.")
             }
             if (!resp.isSuccessful) {
-                error("Server backup failed with HTTP ${resp.code()}")
+                error(
+                    ApiErrorFormatter.formatRetrofitError(
+                        response = resp,
+                        fallbackMessage = "Server backup failed. Please try again."
+                    )
+                )
             }
             val body = resp.body() ?: error("Empty backup response")
             destFile.parent?.let { Files.createDirectories(it) }
@@ -632,10 +637,15 @@ class StatsSyncManager(
             }
             if (resp.code() == 404 || resp.code() == 501) {
                 markUnsupportedPreUpgrade(resp.code())
-                error("Server import endpoint returned HTTP ${resp.code()}")
+                error("Server import is not available on this server.")
             }
             if (!resp.isSuccessful) {
-                error("Import failed with HTTP ${resp.code()}")
+                error(
+                    ApiErrorFormatter.formatRetrofitError(
+                        response = resp,
+                        fallbackMessage = "Import failed. Please try again."
+                    )
+                )
             }
             resp.body() ?: error("Empty import report")
         }

@@ -1,5 +1,6 @@
 package com.codershubinc.aaxion_desk.core.download
 
+import com.codershubinc.aaxion_desk.core.network.ApiErrorFormatter
 import com.codershubinc.aaxion_desk.core.network.HttpClientFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,7 +31,13 @@ object DesktopDownloadManager {
             val req = Request.Builder().url(downloadUrl).get().build()
             HttpClientFactory.uploadClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) {
-                    return@withContext DownloadResult.Error("HTTP ${res.code}: ${res.message}")
+                    return@withContext DownloadResult.Error(
+                        ApiErrorFormatter.formatOkHttpError(
+                            response = res,
+                            fallbackAction = "download",
+                            fallbackMessage = "Download failed. Please try again."
+                        )
+                    )
                 }
                 val body = res.body ?: return@withContext DownloadResult.Error("Empty response body")
                 val total = body.contentLength()

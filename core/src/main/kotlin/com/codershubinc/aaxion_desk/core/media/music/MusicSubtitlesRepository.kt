@@ -4,6 +4,7 @@ import com.codershubinc.aaxion_desk.core.data.DesktopAppPaths
 import com.codershubinc.aaxion_desk.core.data.TokenManager
 import com.codershubinc.aaxion_desk.core.model.MusicSubsResponse
 import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
+import com.codershubinc.aaxion_desk.core.network.ApiErrorFormatter
 import com.codershubinc.aaxion_desk.core.network.ApiService
 import com.codershubinc.aaxion_desk.core.network.Fetcher
 import com.google.gson.Gson
@@ -209,7 +210,11 @@ class MusicSubtitlesRepository(
                 if (!postResp.isSuccessful) {
                     return@withContext MusicSubtitlesState.Error(
                         key = key,
-                        message = "Lyrics lookup failed (HTTP ${postResp.code()})"
+                        message = ApiErrorFormatter.formatRetrofitError(
+                            response = postResp,
+                            fallbackAction = "load_music",
+                            fallbackMessage = "Lyrics lookup failed."
+                        )
                     )
                 }
 
@@ -338,7 +343,13 @@ class MusicSubtitlesRepository(
 
         if (response.code() == 404) return StreamFetchResult.NotFound
         if (!response.isSuccessful) {
-            return StreamFetchResult.Failure("Subtitle stream failed (HTTP ${response.code()})")
+            return StreamFetchResult.Failure(
+                ApiErrorFormatter.formatRetrofitError(
+                    response = response,
+                    fallbackAction = "load_music",
+                    fallbackMessage = "Failed to load subtitles."
+                )
+            )
         }
         val bodyText = response.body()?.string().orEmpty()
         return if (bodyText.isBlank()) StreamFetchResult.NotFound else StreamFetchResult.Success(bodyText)

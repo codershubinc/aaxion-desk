@@ -217,7 +217,14 @@ fun CodeAndTextViewerModal(
             runCatching {
                 val req = Request.Builder().url(streamUrl).get().build()
                 HttpClientFactory.apiClient.newCall(req).execute().use { res ->
-                    if (!res.isSuccessful) error("HTTP ${res.code}: ${res.message}")
+                    if (!res.isSuccessful) {
+                        error(
+                            com.codershubinc.aaxion_desk.core.network.ApiErrorFormatter.formatOkHttpError(
+                                response = res,
+                                fallbackMessage = "Failed to load file content."
+                            )
+                        )
+                    }
                     res.body?.string().orEmpty()
                 }
             }

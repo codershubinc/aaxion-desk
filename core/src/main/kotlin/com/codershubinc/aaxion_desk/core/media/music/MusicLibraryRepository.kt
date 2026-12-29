@@ -116,7 +116,11 @@ class MusicLibraryRepository(
                     _snapshot.update { snap ->
                         snap.copy(
                             isLoading = false,
-                            errorMessage = "Failed to load music (HTTP ${res.code()})"
+                            errorMessage = com.codershubinc.aaxion_desk.core.network.ApiErrorFormatter.formatRetrofitError(
+                                response = res,
+                                fallbackAction = "load_music",
+                                fallbackMessage = "Failed to load music"
+                            )
                         )
                     }
                 }
@@ -161,7 +165,11 @@ class MusicLibraryRepository(
                 _snapshot.update { snap ->
                     snap.copy(
                         isAddingTrack = false,
-                        errorMessage = "Add track failed (HTTP ${res.code()})"
+                        errorMessage = com.codershubinc.aaxion_desk.core.network.ApiErrorFormatter.formatRetrofitError(
+                            response = res,
+                            fallbackAction = "add_music",
+                            fallbackMessage = "Failed to add music track"
+                        )
                     )
                 }
             }

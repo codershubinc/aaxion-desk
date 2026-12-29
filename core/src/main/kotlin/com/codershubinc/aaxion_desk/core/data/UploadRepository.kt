@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_desk.core.data
 
 import com.codershubinc.aaxion_desk.core.network.AaxionUrlBuilder
+import com.codershubinc.aaxion_desk.core.network.ApiErrorFormatter
 import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
 import com.codershubinc.aaxion_desk.core.network.CountingRequestBody
 import com.codershubinc.aaxion_desk.core.network.HttpClientFactory
@@ -114,7 +115,11 @@ class UploadRepository {
                     onSuccess(if (actualSize > 0L) actualSize else bytesStreamed)
                     UploadStepResult.Success
                 } else {
-                    val err = "HTTP ${response.code}: ${response.message.ifBlank { "Upload failed" }}"
+                    val err = ApiErrorFormatter.formatOkHttpError(
+                        response = response,
+                        fallbackAction = "upload",
+                        fallbackMessage = response.message.ifBlank { "Upload failed" }
+                    )
                     onFailure(response.code, err)
                     UploadStepResult.Failure(response.code, err)
                 }
@@ -148,7 +153,11 @@ class UploadRepository {
 
             client.newCall(startRequest).execute().use { res ->
                 if (!res.isSuccessful && res.code !in 200..201) {
-                    val err = "Chunk init failed: HTTP ${res.code}"
+                    val err = ApiErrorFormatter.formatOkHttpError(
+                        response = res,
+                        fallbackAction = "upload",
+                        fallbackMessage = "Could not start upload"
+                    )
                     onFailure(res.code, err)
                     return@withContext UploadStepResult.Failure(res.code, err)
                 }
@@ -205,7 +214,11 @@ class UploadRepository {
                             .build()
                     ).execute().use { res ->
                         if (!res.isSuccessful && res.code !in 200..201) {
-                            val err = "Chunk $chunkIndex failed: HTTP ${res.code}"
+                            val err = ApiErrorFormatter.formatOkHttpError(
+                                response = res,
+                                fallbackAction = "upload",
+                                fallbackMessage = "Upload chunk failed"
+                            )
                             onFailure(res.code, err)
                             return@withContext UploadStepResult.Failure(res.code, err)
                         }
@@ -230,7 +243,11 @@ class UploadRepository {
                     onSuccess(effective)
                     UploadStepResult.Success
                 } else {
-                    val err = "Chunk complete failed: HTTP ${res.code}"
+                    val err = ApiErrorFormatter.formatOkHttpError(
+                        response = res,
+                        fallbackAction = "upload",
+                        fallbackMessage = "Could not finish upload"
+                    )
                     onFailure(res.code, err)
                     UploadStepResult.Failure(res.code, err)
                 }

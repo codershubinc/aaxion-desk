@@ -513,6 +513,7 @@ class LanServerResolver(
         if (currentToken != null) {
             val code = probeRootPathStatus(candidateUri, currentToken)
             if (code in 200..299) return true
+            if (code == 403 && probeAuthMeStatus(candidateUri, currentToken) in 200..299) return true
             if (code !in setOf(401, 403)) return false
         }
 
@@ -521,7 +522,26 @@ class LanServerResolver(
 
         val freshToken = tokenProvider()?.trim()?.takeIf { it.isNotBlank() } ?: return false
         val codeAfterRefresh = probeRootPathStatus(candidateUri, freshToken)
-        return codeAfterRefresh in 200..299
+        return codeAfterRefresh in 200..299 ||
+            (codeAfterRefresh == 403 && probeAuthMeStatus(candidateUri, freshToken) in 200..299)
+    }
+
+    private fun probeAuthMeStatus(serverUri: String, rawToken: String): Int {
+        val bearer = if (rawToken.startsWith("Bearer ", ignoreCase = true)) rawToken else "Bearer $rawToken"
+        val url = ApiEndpoints.url(serverUri, ApiEndpoints.AUTH.ME)
+        val req = runCatching {
+            Request.Builder()
+                .url(url)
+                .header("Authorization", bearer)
+                .get()
+                .build()
+        }.getOrNull() ?: return -1
+
+        return try {
+            probeClient.newCall(req).execute().use { it.code }
+        } catch (_: Exception) {
+            -1
+        }
     }
 
     private fun probeRootPathStatus(serverUri: String, rawToken: String): Int {

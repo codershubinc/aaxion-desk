@@ -3,6 +3,7 @@ package com.codershubinc.aaxion_desk.core.data
 import com.codershubinc.aaxion_desk.core.model.TokenGenerateResponse
 import com.codershubinc.aaxion_desk.core.network.AaxionRetrofitFactory
 import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
+import com.codershubinc.aaxion_desk.core.network.ApiErrorFormatter
 import com.codershubinc.aaxion_desk.core.network.ApiService
 import com.codershubinc.aaxion_desk.core.network.HttpClientFactory
 import com.google.gson.Gson
@@ -119,16 +120,14 @@ class AuthRepository(
             }
             val response = api.login(loginPayload)
             if (!response.isSuccessful) {
-                val rawErr = runCatching { response.errorBody()?.string().orEmpty() }.getOrDefault("")
-                val errMsg = when {
-                    rawErr.contains("account_pending_approval") -> "Your account is awaiting admin approval."
-                    rawErr.contains("account_disabled") -> "Your account is disabled or suspended."
-                    rawErr.contains("max_devices_reached") -> "Maximum registered devices limit reached."
-                    rawErr.contains("device_revoked") -> "This device has been revoked."
-                    response.code() == 401 -> "Invalid username or password."
-                    response.code() == 403 -> "Access denied (HTTP 403)."
-                    response.code() == 404 -> "Login endpoint not found on server."
-                    else -> "Server returned HTTP ${response.code()}."
+                val errMsg = when (response.code()) {
+                    401 -> "Invalid username or password."
+                    404 -> "Login endpoint not found on server."
+                    else -> ApiErrorFormatter.formatRetrofitError(
+                        response = response,
+                        fallbackAction = "login",
+                        fallbackMessage = "Sign in failed. Please try again."
+                    )
                 }
                 return@withContext AuthResult.Error(errMsg, response.code())
             }

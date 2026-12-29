@@ -57,6 +57,12 @@ class ServerPingHelper(
         val rawToken = tokenProvider()?.trim()?.takeIf { it.isNotBlank() }
 
         val firstAttempt = executeRootPing(client, cleanUri, pingUrl, rawToken)
+        if (firstAttempt.httpCode == 403 && rawToken != null) {
+            val meAttempt = executeRootPing(client, cleanUri, ApiEndpoints.url(cleanUri, ApiEndpoints.AUTH.ME), rawToken)
+            if (meAttempt.status.isReachable) {
+                return@withContext meAttempt.status
+            }
+        }
         if (firstAttempt.httpCode == 401 && rawToken != null) {
             val refreshed = runCatching { refreshTokenForServer?.invoke(cleanUri) ?: false }.getOrDefault(false)
             if (refreshed) {

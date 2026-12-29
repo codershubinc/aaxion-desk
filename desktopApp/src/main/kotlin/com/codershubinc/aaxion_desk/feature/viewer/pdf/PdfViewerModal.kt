@@ -236,7 +236,13 @@ fun PdfViewerModal(
                     val req = Request.Builder().url(downloadUrl).get().build()
                     HttpClientFactory.apiClient.newCall(req).execute().use { res ->
                         if (!res.isSuccessful || res.body == null) {
-                            error("Failed to download PDF (HTTP ${res.code})")
+                            error(
+                                com.codershubinc.aaxion_desk.core.network.ApiErrorFormatter.formatOkHttpError(
+                                    response = res,
+                                    fallbackAction = "download",
+                                    fallbackMessage = "Failed to download PDF."
+                                )
+                            )
                         }
                         val body = res.body!!
                         val total = body.contentLength().coerceAtLeast(0L)
