@@ -9,6 +9,7 @@ SKIP_TESTS=false
 BUILD_DIST=false
 BUILD_APPIMAGE=false
 BUILD_DEB=false
+BUILD_EXE=false
 BUILD_MSI=false
 BUILD_WINDOWS=false
 BUILD_UBERJAR=false
@@ -34,8 +35,9 @@ Options:
   --dist        Create native desktop app image (:desktopApp:createDistributable)
   --appimage    Build Linux AppImage/app bundle (:desktopApp:packageAppImage)
   --deb         Build Debian package (:desktopApp:packageDeb, requires dpkg-deb)
+  --exe         Build Windows .exe installer (:desktopApp:packageExe, requires Windows host + WiX)
   --msi         Build Windows .msi installer (:desktopApp:packageMsi, requires Windows host + WiX)
-  --windows     On Windows: build .msi installer; on Linux/macOS: build Windows x64 runnable UberJAR
+  --windows     On Windows: build .exe and .msi installers; on Linux/macOS: build Windows x64 runnable UberJAR
   --uberjar     Build runnable fat JAR for the current host OS
   --installer   Build native OS packages supported on this host
   --run         Launch the desktop app after build (:desktopApp:run)
@@ -44,7 +46,8 @@ Options:
 Examples:
   ./build.sh                    # Run tests + build
   ./build.sh --clean --dist     # Clean test, build, and create native app image
-  ./build.sh --windows          # Build Windows .msi (on Windows) or Windows x64 UberJAR (on Linux/macOS)
+  ./build.sh --exe              # Build Windows .exe installer (on Windows)
+  ./build.sh --windows          # Build Windows .exe/.msi (on Windows) or Windows x64 UberJAR (on Linux/macOS)
   ./build.sh --installer        # Build supported OS bundles (skips .deb if dpkg-deb missing)
   ./build.sh --run              # Build, test, and launch AaxionDesk
 EOF
@@ -70,6 +73,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --deb)
             BUILD_DEB=true
+            shift
+            ;;
+        --exe)
+            BUILD_EXE=true
             shift
             ;;
         --msi)
@@ -127,9 +134,17 @@ if $BUILD_DEB; then
     TASKS+=(:desktopApp:packageDeb)
 fi
 
+if $BUILD_EXE; then
+    if ! $IS_WINDOWS_HOST; then
+        echo "Error: --exe requires a Windows host (with WiX Toolset). Use --windows to build a cross-OS Windows x64 UberJAR from $HOST_OS, or run .github/workflows/windows-build.yml." >&2
+        exit 1
+    fi
+    TASKS+=(:desktopApp:packageExe)
+fi
+
 if $BUILD_MSI; then
     if ! $IS_WINDOWS_HOST; then
-        echo "Error: --msi requires a Windows host (with WiX Toolset). Use --windows to build a cross-OS Windows x64 UberJAR from $HOST_OS." >&2
+        echo "Error: --msi requires a Windows host (with WiX Toolset). Use --windows to build a cross-OS Windows x64 UberJAR from $HOST_OS, or run .github/workflows/windows-build.yml." >&2
         exit 1
     fi
     TASKS+=(:desktopApp:packageMsi)
@@ -137,9 +152,9 @@ fi
 
 if $BUILD_WINDOWS; then
     if $IS_WINDOWS_HOST; then
-        TASKS+=(:desktopApp:packageMsi)
+        TASKS+=(:desktopApp:packageExe :desktopApp:packageMsi)
     else
-        echo "==> Note: Native .msi packaging requires a Windows host; bundling Windows x64 runnable UberJAR (-PtargetOs=windows) instead."
+        echo "==> Note: Native .exe/.msi packaging requires a Windows host (use .github/workflows/windows-build.yml on GitHub Actions); bundling Windows x64 runnable UberJAR (-PtargetOs=windows) instead."
         GRADLE_PROPS+=(-PtargetOs=windows)
         BUILD_UBERJAR=true
     fi
@@ -187,6 +202,9 @@ echo "    :core JAR        -> core/build/libs/"
 echo "    :desktopApp JAR  -> desktopApp/build/libs/"
 if $BUILD_DIST || $BUILD_APPIMAGE || $BUILD_INSTALLER; then
     echo "    App executable   -> desktopApp/build/compose/binaries/main/app/AaxionDesk/bin/AaxionDesk"
+fi
+if $BUILD_EXE || ($BUILD_WINDOWS && $IS_WINDOWS_HOST); then
+    echo "    Windows EXE      -> desktopApp/build/compose/binaries/main/exe/"
 fi
 if $BUILD_MSI || ($BUILD_WINDOWS && $IS_WINDOWS_HOST); then
     echo "    Windows MSI      -> desktopApp/build/compose/binaries/main/msi/"

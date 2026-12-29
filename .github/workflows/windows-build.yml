@@ -1,0 +1,44 @@
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run tests and package Windows EXE and MSI
+        shell: pwsh
+        run: .\gradlew.bat :core:test :desktopApp:test :desktopApp:packageExe :desktopApp:packageMsi --no-configuration-cache --no-parallel --console=plain
+
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: AaxionDesk-windows-x64
+          if-no-files-found: error
+          path: |
+            desktopApp/build/compose/binaries/main/exe/*.exe
+            desktopApp/build/compose/binaries/main/msi/*.msi

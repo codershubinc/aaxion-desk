@@ -55,6 +55,7 @@ compose.desktop {
             val formats = buildList {
                 add(TargetFormat.AppImage)
                 if (hasDpkgDeb) add(TargetFormat.Deb)
+                add(TargetFormat.Exe)
                 add(TargetFormat.Msi)
                 add(TargetFormat.Dmg)
             }
@@ -70,6 +71,11 @@ compose.desktop {
             }
             windows {
                 iconFile.set(project.file("src/main/resources/icons/aaxion_logo.ico"))
+                menuGroup = "AaxionDesk"
+                shortcut = true
+                dirChooser = true
+                perUserInstall = true
+                upgradeUuid = "a6c5e7d2-3b41-4f8a-9c2d-8e1f0b5a4d7c"
             }
         }
     }
