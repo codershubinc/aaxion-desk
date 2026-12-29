@@ -8,13 +8,90 @@ const FALLBACK_SERVER_URLS = [
   "https://aaxioncdn.codershubinc.com",
 ];
 const LIBRARY_TTL_MS = 45000;
+const MAX_STATS_EVENTS = 500;
+const PLAY_COUNT_THRESHOLD_MS = 30000;
+const ARTIST_SPLIT_RE = /\s*(?:&|,|;|\/|×|\bfeat\b\.?|\bft\b\.?|\bvs\b\.?)\s*/i;
 
 let libraryCache = {
   videoIds: [],
   titleKeys: [],
+  trackIdByVideoId: {},
+  trackIdByTitleKey: {},
   fetchedAt: 0,
 };
 let libraryFetchPromise = null;
+
+function normalizeSongTitle(raw) {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function splitSongArtists(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return [];
+  const parts = s.split(ARTIST_SPLIT_RE);
+  const seen = new Set();
+  const out = [];
+  for (const p of parts) {
+    const collapsed = p.trim().replace(/\s+/g, " ").trim();
+    if (!collapsed || collapsed.toLowerCase() === "unknown artist") continue;
+    const lower = collapsed.toLowerCase();
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      out.push(collapsed);
+    }
+  }
+  return out;
+}
+
+function normalizeArtistsList(artists) {
+  const list = Array.isArray(artists) ? artists : [artists];
+  const seen = new Set();
+  const norm = [];
+  for (const entry of list) {
+    for (const part of splitSongArtists(entry)) {
+      const lower = part.toLowerCase().replace(/\s+/g, " ").trim();
+      if (lower && !seen.has(lower)) {
+        seen.add(lower);
+        norm.push(lower);
+      }
+    }
+  }
+  norm.sort();
+  return norm;
+}
+
+async function canonicalSongId(title, artists) {
+  const normTitle = normalizeSongTitle(title);
+  const normArtists = normalizeArtistsList(artists).join(",");
+  const bytes = new TextEncoder().encode(`${normTitle}|${normArtists}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest).slice(0, 16))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function clampListenedMs(listenedMs, durationMs) {
+  const val = Math.max(0, Math.round(Number(listenedMs) || 0));
+  const dur = Math.max(0, Math.round(Number(durationMs) || 0));
+  let maxMs = 15 * 60 * 1000;
+  if (dur > 0) {
+    const candidate = Math.floor((dur * 3) / 2);
+    maxMs = candidate > 10 * 60 * 1000 ? candidate : 10 * 60 * 1000;
+  }
+  return Math.min(val, maxMs);
+}
+
+function formatDateLocalWithOffset(epochMs, tzOffsetMin) {
+  const d = new Date(epochMs + tzOffsetMin * 60 * 1000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
 
 function extractVideoId(rawUrl) {
   const s = String(rawUrl || "").trim();
@@ -48,11 +125,16 @@ const STORAGE_KEYS = [
   "accessToken",
   "tokenUpdatedAt",
   "recentDownloads",
+  "statsDevice",
+  "statsEvents",
 ];
 
 const downloadsMap = new Map();
+const statsEventsMap = new Map();
+let statsDevice = null;
 let initialized = false;
 let broadcastTimer = null;
+let statsPersistTimer = null;
 
 function normalizeServerUrl(raw) {
   const trimmed = String(raw || "").trim();
@@ -89,6 +171,32 @@ async function initState() {
             status: isActive ? "error" : item.status,
             message: isActive ? "Interrupted when browser closed" : item.message,
           });
+        }
+      }
+    }
+
+    if (data.statsDevice && data.statsDevice.deviceId) {
+      statsDevice = data.statsDevice;
+    } else {
+      const randId =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID().slice(0, 12)
+          : Math.random().toString(36).slice(2, 14);
+      const isZen =
+        typeof navigator !== "undefined" &&
+        /zen/i.test(navigator.userAgent || "");
+      statsDevice = {
+        deviceId: `browser-ext-${randId}`,
+        deviceName: isZen ? "Zen Browser" : "Firefox Extension",
+        platform: "browser",
+      };
+      await ext.storage.local.set({ statsDevice });
+    }
+
+    if (Array.isArray(data.statsEvents)) {
+      for (const ev of data.statsEvents) {
+        if (ev && ev.eventId) {
+          statsEventsMap.set(ev.eventId, ev);
         }
       }
     }
@@ -212,16 +320,27 @@ async function refreshLibraryCache(force = false) {
 
       const videoIdSet = new Set();
       const titleKeySet = new Set();
+      const trackIdByVideoId = {};
+      const trackIdByTitleKey = {};
       for (const tr of tracks) {
         if (!tr) continue;
+        const tid = Number(tr.id || 0);
         const vid = extractVideoId(tr.ytUri);
-        if (vid) videoIdSet.add(vid);
+        if (vid) {
+          videoIdSet.add(vid);
+          if (tid > 0) trackIdByVideoId[vid] = tid;
+        }
         const normTitle = normalizeTitlePart(tr.title);
         if (normTitle.length >= 3) {
           titleKeySet.add(normTitle);
+          if (tid > 0 && !trackIdByTitleKey[normTitle]) {
+            trackIdByTitleKey[normTitle] = tid;
+          }
           const normArtist = normalizeTitlePart(tr.artist);
           if (normArtist) {
-            titleKeySet.add(`${normTitle}::${normArtist}`);
+            const pairKey = `${normTitle}::${normArtist}`;
+            titleKeySet.add(pairKey);
+            if (tid > 0) trackIdByTitleKey[pairKey] = tid;
           }
         }
       }
@@ -229,6 +348,8 @@ async function refreshLibraryCache(force = false) {
       libraryCache = {
         videoIds: Array.from(videoIdSet),
         titleKeys: Array.from(titleKeySet),
+        trackIdByVideoId,
+        trackIdByTitleKey,
         fetchedAt: Date.now(),
       };
       broadcastLibraryNow();
@@ -908,6 +1029,337 @@ function setupContextMenus() {
   }
 }
 
+function getSortedStatsEvents() {
+  return Array.from(statsEventsMap.values())
+    .sort((a, b) => (b.playedAtMs || 0) - (a.playedAtMs || 0))
+    .slice(0, MAX_STATS_EVENTS);
+}
+
+async function persistStatsNow() {
+  const sorted = getSortedStatsEvents();
+  const keepIds = new Set(sorted.map((e) => e.eventId));
+  for (const key of statsEventsMap.keys()) {
+    if (!keepIds.has(key)) statsEventsMap.delete(key);
+  }
+  try {
+    await ext.storage.local.set({ statsEvents: sorted });
+  } catch (err) {
+    console.warn("Failed to persist listening stats:", err);
+  }
+}
+
+function scheduleStatsPersist(immediate = false) {
+  if (immediate) {
+    if (statsPersistTimer) {
+      clearTimeout(statsPersistTimer);
+      statsPersistTimer = null;
+    }
+    persistStatsNow();
+    return;
+  }
+  if (statsPersistTimer) return;
+  statsPersistTimer = setTimeout(() => {
+    statsPersistTimer = null;
+    persistStatsNow();
+  }, 800);
+}
+
+function resolveLibraryTrackId(rawPath, title, artists) {
+  const vid = extractVideoId(rawPath);
+  if (vid && libraryCache.trackIdByVideoId?.[vid]) {
+    return libraryCache.trackIdByVideoId[vid];
+  }
+  const normTitle = normalizeTitlePart(title);
+  if (normTitle.length >= 3) {
+    const firstArtist = normalizeTitlePart((artists && artists[0]) || "");
+    if (firstArtist && libraryCache.trackIdByTitleKey?.[`${normTitle}::${firstArtist}`]) {
+      return libraryCache.trackIdByTitleKey[`${normTitle}::${firstArtist}`];
+    }
+    if (libraryCache.trackIdByTitleKey?.[normTitle]) {
+      return libraryCache.trackIdByTitleKey[normTitle];
+    }
+  }
+  return 0;
+}
+
+function toServerStatsSyncEvent(ev) {
+  return {
+    eventId: ev.eventId,
+    deviceId: ev.deviceId || statsDevice?.deviceId || "",
+    songKey: ev.songKey,
+    trackId: Number(ev.trackId || 0),
+    rawPath: ev.rawPath || "",
+    title: ev.title,
+    artists: Array.isArray(ev.artists) && ev.artists.length > 0 ? ev.artists : ["Unknown Artist"],
+    album: ev.album || "",
+    sourceApp: ev.sourceApp || "YouTube Music",
+    playedAtMs: Number(ev.playedAtMs || 0),
+    dateLocal: ev.dateLocal || "",
+    tzOffsetMin: Number(ev.tzOffsetMin || 0),
+    listenedMs: Number(ev.listenedMs || 0),
+    durationMs: Number(ev.durationMs || 0),
+    countedPlay: Boolean(ev.countedPlay),
+    playCountWeight: Number(ev.playCountWeight || 1),
+    completed: Boolean(ev.completed),
+    hasArtwork: Boolean(ev.hasArtwork || ev.artworkUrl),
+    updatedAtMs: Number(ev.updatedAtMs || Date.now()),
+  };
+}
+
+function isEligibleForServerSync(ev) {
+  return Boolean(
+    ev &&
+      ev.eventId &&
+      ev.title &&
+      ev.songKey &&
+      ev.sourceApp === "YouTube Music" &&
+      Number(ev.listenedMs || 0) >= PLAY_COUNT_THRESHOLD_MS
+  );
+}
+
+function buildServerSyncPayload(events = getSortedStatsEvents()) {
+  const dev = statsDevice || {
+    deviceId: "browser-ext-default",
+    deviceName: "Zen Browser",
+    platform: "browser",
+  };
+  return {
+    deviceId: dev.deviceId,
+    deviceName: dev.deviceName,
+    platform: dev.platform,
+    clientTimeMs: Date.now(),
+    events: events.filter(isEligibleForServerSync).map(toServerStatsSyncEvent),
+  };
+}
+
+function getStatsSummaryPayload() {
+  const events = getSortedStatsEvents();
+  const nowMs = Date.now();
+  const tzOffsetMin = -new Date(nowMs).getTimezoneOffset();
+  const todayDate = formatDateLocalWithOffset(nowMs, tzOffsetMin);
+
+  let todayListenMs = 0;
+  let todayPlayCount = 0;
+  let totalListenMs = 0;
+  let totalPlayCount = 0;
+  let unsyncedCount = 0;
+
+  for (const ev of events) {
+    const ms = Number(ev.listenedMs || 0);
+    const counted = Boolean(ev.countedPlay);
+    const weight = Number(ev.playCountWeight || 1);
+    totalListenMs += ms;
+    if (counted) totalPlayCount += weight;
+    if (ev.dateLocal === todayDate) {
+      todayListenMs += ms;
+      if (counted) todayPlayCount += weight;
+    }
+    if (isEligibleForServerSync(ev) && (!ev.syncedAtMs || (ev.updatedAtMs || 0) > ev.syncedAtMs)) {
+      unsyncedCount += 1;
+    }
+  }
+
+  return {
+    device: statsDevice,
+    today: {
+      dateLocal: todayDate,
+      playCount: todayPlayCount,
+      totalListenMs: todayListenMs,
+    },
+    totalPlayCount,
+    totalListenMs,
+    eventCount: events.length,
+    unsyncedCount,
+    recentEvents: events.slice(0, 30),
+  };
+}
+
+function broadcastStatsUpdated() {
+  try {
+    ext.runtime
+      .sendMessage({
+        type: "STATS_UPDATED",
+        stats: getStatsSummaryPayload(),
+      })
+      .catch(() => {});
+  } catch (_) {}
+}
+
+async function recordStatsHeartbeat(msg) {
+  const title = String(msg?.title || "").trim();
+  const sessionId = String(msg?.sessionId || "").trim();
+  if (!title || !sessionId) return null;
+
+  const incomingSource = String(msg?.sourceApp || "").trim();
+  const incomingPath = String(msg?.rawPath || "").trim();
+  if (
+    (incomingSource && incomingSource !== "YouTube Music") ||
+    (incomingPath && !incomingPath.includes("music.youtube.com"))
+  ) {
+    return null;
+  }
+
+  const eventId = sessionId.startsWith("evt_") ? sessionId : `evt_zen_${sessionId}`;
+  const existing = statsEventsMap.get(eventId);
+  const nowMs = Date.now();
+  const deltaMs = Math.max(0, Math.min(10000, Math.round(Number(msg?.deltaMs) || 0)));
+
+  const rawArtists = Array.isArray(msg?.artists)
+    ? msg.artists
+    : msg?.artist
+    ? splitSongArtists(msg.artist)
+    : existing?.artists || [];
+  const artists = rawArtists.length > 0 ? rawArtists : ["Unknown Artist"];
+  const album = String(msg?.album || existing?.album || "").trim();
+  const rawPath = String(msg?.rawPath || existing?.rawPath || "").trim();
+  const artworkUrl = String(msg?.artworkUrl || existing?.artworkUrl || "").trim();
+  const sourceApp = String(msg?.sourceApp || existing?.sourceApp || "YouTube Music").trim();
+  const durationMs = Math.max(
+    existing?.durationMs || 0,
+    Math.round(Number(msg?.durationMs) || 0)
+  );
+  const playedAtMs = existing?.playedAtMs || Number(msg?.playedAtMs) || nowMs;
+  const tzOffsetMin =
+    existing?.tzOffsetMin ?? -new Date(playedAtMs).getTimezoneOffset();
+  const dateLocal =
+    existing?.dateLocal || formatDateLocalWithOffset(playedAtMs, tzOffsetMin);
+
+  const songKey =
+    existing?.songKey || (await canonicalSongId(title, artists));
+  const trackId =
+    existing?.trackId || resolveLibraryTrackId(rawPath, title, artists);
+
+  const rawListened = (existing?.listenedMs || 0) + deltaMs;
+  const listenedMs = clampListenedMs(rawListened, durationMs);
+  const countedPlay = Boolean(existing?.countedPlay) || listenedMs >= PLAY_COUNT_THRESHOLD_MS;
+  const completed =
+    Boolean(existing?.completed) ||
+    (durationMs > 0 && listenedMs >= Math.floor(durationMs * 0.8));
+
+  const nextEvent = {
+    eventId,
+    deviceId: statsDevice?.deviceId || "browser-ext-default",
+    songKey,
+    trackId,
+    rawPath,
+    title,
+    artists,
+    album,
+    sourceApp,
+    playedAtMs,
+    dateLocal,
+    tzOffsetMin,
+    listenedMs,
+    durationMs,
+    countedPlay,
+    playCountWeight: 1,
+    completed,
+    hasArtwork: Boolean(artworkUrl),
+    artworkUrl,
+    updatedAtMs: nowMs,
+    syncedAtMs: deltaMs > 0 ? 0 : existing?.syncedAtMs || 0,
+  };
+
+  statsEventsMap.set(eventId, nextEvent);
+  scheduleStatsPersist(Boolean(msg?.flush));
+  broadcastStatsUpdated();
+  return nextEvent;
+}
+
+async function syncStatsToServer() {
+  const allEvents = getSortedStatsEvents();
+  const pending = allEvents.filter(
+    (e) =>
+      isEligibleForServerSync(e) &&
+      (!e.syncedAtMs || (e.updatedAtMs || 0) > e.syncedAtMs)
+  );
+  if (pending.length === 0) {
+    return {
+      ok: true,
+      synced: 0,
+      message: "No >=30s pending sessions to sync",
+    };
+  }
+
+  let auth = await ensureAuth(false);
+  const syncPayload = buildServerSyncPayload(pending);
+
+  let result = await fetchWithServerFallback(auth.serverUrl, (base) =>
+    fetch(`${base}/api/v1/music/stats/sync`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(syncPayload),
+    })
+  );
+  if ((result.response.status === 401 || result.response.status === 403) && auth.masterToken) {
+    auth = await ensureAuth(true);
+    result = await fetchWithServerFallback(auth.serverUrl, (base) =>
+      fetch(`${base}/api/v1/music/stats/sync`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${auth.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(syncPayload),
+      })
+    );
+  }
+
+  if (!result.response.ok) {
+    const errText = await result.response.text();
+    throw new Error(errText || `Stats sync failed (HTTP ${result.response.status})`);
+  }
+
+  const syncRes = await result.response.json();
+  const syncedAtMs = Date.now();
+  const ackedSet = new Set(Array.isArray(syncRes.ackedIds) ? syncRes.ackedIds : []);
+  for (const ev of pending) {
+    if (ackedSet.has(ev.eventId)) {
+      ev.syncedAtMs = syncedAtMs;
+      statsEventsMap.set(ev.eventId, ev);
+    }
+  }
+
+  const missingArt = Array.isArray(syncRes.missingArtworkSongIds)
+    ? syncRes.missingArtworkSongIds
+    : [];
+  let artworksUploaded = 0;
+  for (const songId of missingArt.slice(0, 12)) {
+    const ev = allEvents.find((e) => e.songKey === songId && e.artworkUrl);
+    if (!ev) continue;
+    try {
+      const imgRes = await fetch(ev.artworkUrl);
+      if (!imgRes.ok) continue;
+      const buf = await imgRes.arrayBuffer();
+      if (!buf || buf.byteLength === 0) continue;
+      const upRes = await fetch(
+        `${result.serverUrl}/api/v1/music/stats/artwork/${encodeURIComponent(songId)}`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${auth.accessToken}`,
+            "Content-Type": imgRes.headers.get("content-type") || "image/jpeg",
+          },
+          body: buf,
+        }
+      );
+      if (upRes.ok) artworksUploaded += 1;
+    } catch (_) {}
+  }
+
+  scheduleStatsPersist(true);
+  broadcastStatsUpdated();
+  return {
+    ok: true,
+    synced: ackedSet.size,
+    artworksUploaded,
+    todaySummary: syncRes.todaySummary || null,
+  };
+}
+
 function applyActionIcon() {
   try {
     ext.action?.setIcon?.({
@@ -1057,6 +1509,68 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       }
       scheduleBroadcast(true);
       sendResponse({ ok: true, downloads: getSortedDownloads() });
+      return;
+    }
+
+    if (msg?.type === "STATS_HEARTBEAT") {
+      const ev = await recordStatsHeartbeat(msg);
+      sendResponse({ ok: true, event: ev });
+      return;
+    }
+
+    if (msg?.type === "GET_STATS") {
+      const settings = await getSettings();
+      const allEvents = getSortedStatsEvents();
+      sendResponse({
+        ok: true,
+        serverUrl: settings.serverUrl,
+        stats: getStatsSummaryPayload(),
+        allEvents,
+        syncPayload: buildServerSyncPayload(allEvents),
+      });
+      return;
+    }
+
+    if (msg?.type === "SYNC_STATS_TO_SERVER") {
+      const syncResult = await syncStatsToServer();
+      sendResponse({
+        ...syncResult,
+        stats: getStatsSummaryPayload(),
+      });
+      return;
+    }
+
+    if (msg?.type === "DELETE_STATS_ITEM") {
+      const targetEventId = String(msg.eventId || "").trim();
+      let removedCount = 0;
+
+      if (targetEventId && statsEventsMap.has(targetEventId)) {
+        statsEventsMap.delete(targetEventId);
+        removedCount = 1;
+      }
+
+      if (removedCount > 0) {
+        scheduleStatsPersist(true);
+        broadcastStatsUpdated();
+      }
+      const settings = await getSettings();
+      const allEvents = getSortedStatsEvents();
+      sendResponse({
+        ok: true,
+        removedCount,
+        serverUrl: settings.serverUrl,
+        stats: getStatsSummaryPayload(),
+        allEvents,
+        syncPayload: buildServerSyncPayload(allEvents),
+      });
+      return;
+    }
+
+    if (msg?.type === "CLEAR_STATS") {
+      statsEventsMap.clear();
+      scheduleStatsPersist(true);
+      broadcastStatsUpdated();
+      sendResponse({ ok: true, stats: getStatsSummaryPayload() });
       return;
     }
 

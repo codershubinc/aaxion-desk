@@ -12,6 +12,8 @@ FILES=(
   content.css
   popup.html
   popup.js
+  stats.html
+  stats.js
   icons/aaxion.svg
   icons/aaxion-16.png
   icons/aaxion-32.png
@@ -20,16 +22,20 @@ FILES=(
   icons/aaxion-128.png
 )
 
+VERSION="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$DIR/manifest.json")"
+
+ZIP_VER="$DIST_DIR/aaxion-music-zen-v${VERSION}.zip"
+XPI_VER="$DIST_DIR/aaxion-music-zen-v${VERSION}.xpi"
 ZIP_OUT="$DIST_DIR/aaxion-music-zen.zip"
 XPI_OUT="$DIST_DIR/aaxion-music-zen.xpi"
 
-rm -f "$ZIP_OUT" "$XPI_OUT"
+rm -f "$ZIP_VER" "$XPI_VER" "$ZIP_OUT" "$XPI_OUT"
 (
   cd "$DIR"
   if command -v zip >/dev/null 2>&1; then
-    zip -q -r "$ZIP_OUT" "${FILES[@]}"
+    zip -q -r "$ZIP_VER" "${FILES[@]}"
   else
-    python3 - "$ZIP_OUT" "${FILES[@]}" <<'PY'
+    python3 - "$ZIP_VER" "${FILES[@]}" <<'PY'
 import sys, zipfile
 out_path, *files = sys.argv[1:]
 with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -37,9 +43,13 @@ with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.write(f, arcname=f)
 PY
   fi
-  cp "$ZIP_OUT" "$XPI_OUT"
+  cp "$ZIP_VER" "$XPI_VER"
+  cp "$ZIP_VER" "$ZIP_OUT"
+  cp "$ZIP_VER" "$XPI_OUT"
 )
 
-echo "Built:"
+echo "Built (v${VERSION}):"
+echo "  $ZIP_VER"
+echo "  $XPI_VER"
 echo "  $ZIP_OUT"
 echo "  $XPI_OUT"

@@ -160,7 +160,7 @@ function getPlayingTrackInfo() {
     }
   }
 
-  // Title hint & artist from YTM player bar or document title
+  // Title hint, artists, album, artworkUrl, and durationMs
   const titleEl = document.querySelector(
     "ytmusic-player-bar yt-formatted-string.title, h1.ytd-watch-metadata yt-formatted-string"
   );
@@ -172,12 +172,87 @@ function getPlayingTrackInfo() {
   const subtitleEl = document.querySelector(
     "ytmusic-player-bar .byline, ytmusic-player-bar span.subtitle yt-formatted-string, #owner ytd-channel-name yt-formatted-string"
   );
-  const artist =
-    navigator.mediaSession?.metadata?.artist ||
-    subtitleEl?.textContent?.split("•")?.[0]?.trim() ||
-    "";
+  const subtitleParts = (subtitleEl?.textContent || "")
+    .split("•")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
-  return { url: resolvedUrl, title, artist };
+  const msArtist = navigator.mediaSession?.metadata?.artist?.trim() || "";
+  const artist = msArtist || subtitleParts[0] || "";
+  const artists = artist
+    ? artist
+        .split(/\s*(?:&|,|;|\/|×|\bfeat\b\.?|\bft\b\.?|\bvs\b\.?)\s*/i)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+
+  let album = navigator.mediaSession?.metadata?.album?.trim() || "";
+  if (!album && isYtMusic()) {
+    const albumLink = document.querySelector(
+      "ytmusic-player-bar .byline a[href*='browse/MPREb_']"
+    );
+    album = albumLink?.textContent?.trim() || "";
+    if (!album && subtitleParts.length >= 2) {
+      const candidate = subtitleParts[1];
+      if (!/^\d{4}$/.test(candidate) && !/\b(views|likes|plays)\b/i.test(candidate)) {
+        album = candidate;
+      }
+    }
+  }
+
+  let artworkUrl = "";
+  const msArtwork = navigator.mediaSession?.metadata?.artwork;
+  if (Array.isArray(msArtwork) && msArtwork.length > 0) {
+    const valid = msArtwork.filter(
+      (a) => a?.src && !a.src.startsWith("data:")
+    );
+    if (valid.length > 0) {
+      artworkUrl = valid[valid.length - 1].src;
+    }
+  }
+  if (!artworkUrl) {
+    const barImg = document.querySelector(
+      "ytmusic-player-bar img#img, ytmusic-player-bar img.image"
+    );
+    const imgSrc = barImg?.getAttribute("src") || "";
+    if (imgSrc && !imgSrc.startsWith("data:")) {
+      artworkUrl = imgSrc.replace(/=w\d+-h\d+/, "=w544-h544");
+    }
+  }
+  const vid = extractVideoId(resolvedUrl);
+  if (!artworkUrl && vid) {
+    artworkUrl = `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+  }
+
+  let durationMs = 0;
+  const videoEl = document.querySelector("#movie_player video, video");
+  if (videoEl && Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
+    durationMs = Math.round(videoEl.duration * 1000);
+  } else if (isYtMusic()) {
+    const timeText =
+      document.querySelector("ytmusic-player-bar .time-info")?.textContent || "";
+    const parts = timeText.split("/");
+    if (parts.length === 2) {
+      const segs = parts[1].trim().split(":").map(Number);
+      if (segs.every((n) => Number.isFinite(n))) {
+        let secs = 0;
+        for (const s of segs) secs = secs * 60 + s;
+        durationMs = secs * 1000;
+      }
+    }
+  }
+
+  return {
+    url: resolvedUrl,
+    videoId: vid,
+    title,
+    artist,
+    artists,
+    album,
+    artworkUrl,
+    durationMs,
+    sourceApp: isYtMusic() ? "YouTube Music" : "YouTube",
+  };
 }
 
 function getHeaderCollectionInfo(headerEl) {
@@ -767,3 +842,118 @@ window.addEventListener("yt-navigate-finish", scheduleScan);
 window.addEventListener("popstate", scheduleScan);
 window.addEventListener("resize", scheduleScan);
 scanAndInject();
+
+// ============================================================
+// Listening Time & Track Metadata Collector (Server-Synced Schema)
+// ============================================================
+let listenSession = null;
+
+function flushListeningSession(flushNow = false) {
+  if (!isYtMusic() || !listenSession || !listenSession.meta?.title) return;
+  const deltaMs = Math.round(listenSession.pendingDeltaMs || 0);
+  if (deltaMs <= 0 && !flushNow) return;
+
+  const payload = {
+    type: "STATS_HEARTBEAT",
+    sessionId: listenSession.sessionId,
+    playedAtMs: listenSession.playedAtMs,
+    deltaMs,
+    flush: flushNow,
+    rawPath: listenSession.meta.url,
+    title: listenSession.meta.title,
+    artists: listenSession.meta.artists,
+    artist: listenSession.meta.artist,
+    album: listenSession.meta.album,
+    artworkUrl: listenSession.meta.artworkUrl,
+    durationMs: listenSession.meta.durationMs,
+    sourceApp: listenSession.meta.sourceApp,
+  };
+
+  listenSession.pendingDeltaMs = 0;
+  listenSession.lastSentAtMs = Date.now();
+  ext.runtime.sendMessage(payload).catch(() => {});
+}
+
+function tickListeningTracker() {
+  if (!isYtMusic()) return;
+  const videoEl = document.querySelector("#movie_player video, video");
+  const adShowing = Boolean(document.querySelector(".ad-showing"));
+  const isPlaying = Boolean(
+    videoEl &&
+      !videoEl.paused &&
+      !videoEl.ended &&
+      videoEl.readyState >= 2 &&
+      !adShowing
+  );
+
+  const now = Date.now();
+  const info = getPlayingTrackInfo();
+  const trackKey = info.videoId || (info.title ? `${info.title}::${info.artist}` : "");
+
+  if (listenSession && listenSession.trackKey !== trackKey) {
+    flushListeningSession(true);
+    listenSession = null;
+  }
+
+  if (!isPlaying || !info.title) {
+    if (listenSession) {
+      if (listenSession.wasPlaying) {
+        const tailDelta = Math.min(2500, Math.max(0, now - listenSession.lastTickMs));
+        listenSession.pendingDeltaMs += tailDelta;
+        flushListeningSession(true);
+      }
+      listenSession.wasPlaying = false;
+      listenSession.lastTickMs = now;
+    }
+    return;
+  }
+
+  if (!listenSession) {
+    listenSession = {
+      sessionId: `${now}_${Math.random().toString(36).slice(2, 8)}`,
+      trackKey,
+      playedAtMs: now,
+      lastTickMs: now,
+      lastSentAtMs: 0,
+      pendingDeltaMs: 0,
+      wasPlaying: true,
+      meta: info,
+    };
+    flushListeningSession(false);
+    return;
+  }
+
+  // Refresh metadata in case artwork/duration/album loaded asynchronously
+  listenSession.meta = {
+    ...listenSession.meta,
+    ...info,
+    durationMs: Math.max(listenSession.meta.durationMs || 0, info.durationMs || 0),
+    artworkUrl: info.artworkUrl || listenSession.meta.artworkUrl,
+    album: info.album || listenSession.meta.album,
+    url: info.url || listenSession.meta.url,
+  };
+
+  if (listenSession.wasPlaying) {
+    const delta = Math.min(2500, Math.max(0, now - listenSession.lastTickMs));
+    listenSession.pendingDeltaMs += delta;
+  }
+  listenSession.wasPlaying = true;
+  listenSession.lastTickMs = now;
+
+  if (now - listenSession.lastSentAtMs >= 5000) {
+    flushListeningSession(false);
+  }
+}
+
+if (isYtMusic()) {
+  setInterval(tickListeningTracker, 1000);
+  window.addEventListener("pagehide", () => {
+    tickListeningTracker();
+    flushListeningSession(true);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      flushListeningSession(true);
+    }
+  });
+}

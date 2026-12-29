@@ -18,6 +18,14 @@ const saveAuthBtn = document.getElementById("saveAuthBtn");
 const refreshTokenBtn = document.getElementById("refreshTokenBtn");
 const autoDetectBtn = document.getElementById("autoDetectBtn");
 const authFeedback = document.getElementById("authFeedback");
+const statsTodayLabel = document.getElementById("statsTodayLabel");
+const statsUnsyncedLabel = document.getElementById("statsUnsyncedLabel");
+const statsList = document.getElementById("statsList");
+const statsFeedback = document.getElementById("statsFeedback");
+const openFullStatsBtn = document.getElementById("openFullStatsBtn");
+const copyStatsBtn = document.getElementById("copyStatsBtn");
+const syncStatsBtn = document.getElementById("syncStatsBtn");
+const clearStatsBtn = document.getElementById("clearStatsBtn");
 
 async function requestHostPermissionFor(url) {
   try {
@@ -179,8 +187,96 @@ async function detectActiveTabMedia() {
   } catch (_) {}
 }
 
+function formatDurationCompact(ms) {
+  const totalSec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${secs}s`;
+  return `${secs}s`;
+}
+
+function showStatsFeedback(msg, isError = false) {
+  if (!msg) {
+    statsFeedback.className = "feedback";
+    statsFeedback.textContent = "";
+    return;
+  }
+  statsFeedback.textContent = msg;
+  statsFeedback.className = `feedback visible ${isError ? "err" : "ok"}`;
+}
+
+function renderStats(stats) {
+  if (!stats) return;
+  const todayMs = stats.today?.totalListenMs || 0;
+  const todayPlays = stats.today?.playCount || 0;
+  statsTodayLabel.textContent = `Today: ${formatDurationCompact(todayMs)} · ${todayPlays} play${todayPlays === 1 ? "" : "s"}`;
+  statsUnsyncedLabel.textContent = `${stats.unsyncedCount || 0} pending`;
+
+  const events = Array.isArray(stats.recentEvents) ? stats.recentEvents : [];
+  if (events.length === 0) {
+    statsList.innerHTML =
+      '<div class="empty-state">Play tracks on YouTube Music to record local stats.</div>';
+    return;
+  }
+
+  statsList.innerHTML = "";
+  for (const ev of events.slice(0, 12)) {
+    const row = document.createElement("div");
+    row.className = "stat-row";
+
+    const img = document.createElement("img");
+    img.className = "stat-art";
+    img.src = ev.artworkUrl || "icons/aaxion-48.png";
+    img.alt = "";
+
+    const info = document.createElement("div");
+    info.className = "stat-info";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "stat-title";
+    titleEl.textContent = ev.title || "Track";
+
+    const metaEl = document.createElement("div");
+    metaEl.className = "stat-meta";
+    const artistText = Array.isArray(ev.artists) ? ev.artists.join(", ") : "";
+    metaEl.textContent = `${artistText || "Unknown"} · ${ev.countedPlay ? "Counted" : "<30s"}${ev.syncedAtMs ? " · Synced" : ""}`;
+
+    info.append(titleEl, metaEl);
+
+    const timeEl = document.createElement("span");
+    timeEl.className = "stat-time";
+    timeEl.textContent = formatDurationCompact(ev.listenedMs);
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "stat-del";
+    delBtn.textContent = "×";
+    delBtn.title = `Remove "${ev.title || "track"}" from stats`;
+    delBtn.addEventListener("click", async () => {
+      const res = await ext.runtime.sendMessage({
+        type: "DELETE_STATS_ITEM",
+        eventId: ev.eventId,
+      });
+      if (res?.ok && res.stats) {
+        renderStats(res.stats);
+      }
+    });
+
+    row.append(img, info, timeEl, delBtn);
+    statsList.appendChild(row);
+  }
+}
+
 async function hydrateState() {
-  const res = await ext.runtime.sendMessage({ type: "GET_STATE" });
+  const [res, statsRes] = await Promise.all([
+    ext.runtime.sendMessage({ type: "GET_STATE" }),
+    ext.runtime.sendMessage({ type: "GET_STATS" }),
+  ]);
+  if (statsRes?.ok && statsRes.stats) {
+    renderStats(statsRes.stats);
+  }
   if (!res?.ok) return;
 
   const s = res.settings || {};
@@ -336,10 +432,67 @@ refreshTokenBtn.addEventListener("click", async () => {
   }
 });
 
+openFullStatsBtn?.addEventListener("click", () => {
+  ext.tabs.create({ url: ext.runtime.getURL("stats.html") });
+});
+
+copyStatsBtn?.addEventListener("click", async () => {
+  showStatsFeedback("");
+  try {
+    const res = await ext.runtime.sendMessage({ type: "GET_STATS" });
+    if (!res?.ok || !res.syncPayload) {
+      showStatsFeedback("No stats payload available", true);
+      return;
+    }
+    await navigator.clipboard.writeText(JSON.stringify(res.syncPayload, null, 2));
+    showStatsFeedback(
+      `Copied ${res.syncPayload.events.length} server-schema event(s) JSON.`,
+      false
+    );
+  } catch (err) {
+    showStatsFeedback(err?.message || "Failed to copy JSON", true);
+  }
+});
+
+syncStatsBtn?.addEventListener("click", async () => {
+  syncStatsBtn.disabled = true;
+  syncStatsBtn.textContent = "Syncing...";
+  showStatsFeedback("");
+  try {
+    const res = await ext.runtime.sendMessage({ type: "SYNC_STATS_TO_SERVER" });
+    if (!res?.ok) {
+      showStatsFeedback(res?.error || "Stats sync failed", true);
+      return;
+    }
+    if (res.stats) renderStats(res.stats);
+    showStatsFeedback(
+      res.synced > 0
+        ? `Synced ${res.synced} event(s)${res.artworksUploaded ? ` + ${res.artworksUploaded} artwork(s)` : ""}.`
+        : "All stats already synced.",
+      false
+    );
+  } catch (err) {
+    showStatsFeedback(err?.message || "Sync failed", true);
+  } finally {
+    syncStatsBtn.disabled = false;
+    syncStatsBtn.textContent = "Sync";
+  }
+});
+
+clearStatsBtn?.addEventListener("click", async () => {
+  const res = await ext.runtime.sendMessage({ type: "CLEAR_STATS" });
+  if (res?.ok && res.stats) {
+    renderStats(res.stats);
+    showStatsFeedback("Local listening stats cleared.", false);
+  }
+});
+
 ext.runtime.onMessage.addListener((msg) => {
   if (msg?.type === "DOWNLOADS_UPDATED") {
     renderDownloads(msg.downloads);
     hydrateState();
+  } else if (msg?.type === "STATS_UPDATED") {
+    renderStats(msg.stats);
   }
 });
 

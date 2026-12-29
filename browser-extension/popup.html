@@ -415,6 +415,92 @@
       border-color: rgba(16, 185, 129, 0.45);
       color: #6ee7b7;
     }
+
+    .stats-summary-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .stats-summary-val {
+      color: #6ee7b7;
+      font-weight: 700;
+    }
+
+    .stats-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 165px;
+      overflow-y: auto;
+    }
+
+    .stat-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #04070d;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 9px;
+      padding: 6px 8px;
+    }
+
+    .stat-art {
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      object-fit: cover;
+      background: #0f172a;
+      flex-shrink: 0;
+    }
+
+    .stat-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .stat-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stat-meta {
+      font-size: 10.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stat-time {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #93c5fd;
+      flex-shrink: 0;
+    }
+
+    .stat-del {
+      background: transparent;
+      border: none;
+      color: #64748b;
+      font-size: 13px;
+      line-height: 1;
+      padding: 2px 4px;
+      border-radius: 5px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .stat-del:hover {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.14);
+    }
   </style>
 </head>
 <body>
@@ -458,6 +544,27 @@
     </div>
     <div id="downloadsList" class="downloads-list">
       <div class="empty-state">Click any Aaxion button on YouTube Music or paste a link above.</div>
+    </div>
+  </div>
+
+  <!-- Listening Stats Card -->
+  <div class="card">
+    <div class="section-head">
+      <span class="section-title">Listening Stats</span>
+      <div style="display:flex;gap:6px;">
+        <button id="openFullStatsBtn" class="link-btn" type="button" title="Open full Listening Stats page">Full Page ↗</button>
+        <button id="copyStatsBtn" class="link-btn" type="button" title="Copy MusicStatsSyncRequest JSON">Copy JSON</button>
+        <button id="syncStatsBtn" class="link-btn" type="button" title="Sync buffered stats to server">Sync</button>
+        <button id="clearStatsBtn" class="link-btn" type="button" title="Clear local stats">Clear</button>
+      </div>
+    </div>
+    <div class="stats-summary-row">
+      <span id="statsTodayLabel">Today: 0m · 0 plays</span>
+      <span id="statsUnsyncedLabel" class="stats-summary-val">0 pending</span>
+    </div>
+    <div id="statsFeedback" class="feedback"></div>
+    <div id="statsList" class="stats-list">
+      <div class="empty-state">Play tracks on YouTube Music to record local stats.</div>
     </div>
   </div>
 

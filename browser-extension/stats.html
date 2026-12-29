@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aaxion Music · Browser Listening Stats</title>
+  <link rel="icon" href="icons/aaxion-48.png" />
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #090e16;
+      --surface-2: #0f172a;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --emerald: #10b981;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(16, 185, 129, 0.11), transparent 36%),
+        radial-gradient(circle at 88% 4%, rgba(59, 130, 246, 0.11), transparent 38%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13.5px;
+      line-height: 1.45;
+      padding: 24px 20px 44px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 2px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 13px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .btn:hover {
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #6ee7b7;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    .btn-primary {
+      border: none;
+      background: linear-gradient(135deg, var(--emerald), var(--blue));
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      opacity: 0.92;
+      color: #fff;
+    }
+
+    .btn-danger:hover {
+      border-color: rgba(239, 68, 68, 0.55);
+      color: #fca5a5;
+    }
+
+    .feedback {
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      display: none;
+    }
+
+    .feedback.visible {
+      display: block;
+    }
+
+    .feedback.ok {
+      background: rgba(16, 185, 129, 0.13);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+    }
+
+    .feedback.err {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.38);
+      color: #fca5a5;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+
+    .kpi-card,
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px 16px;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .kpi-value {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-top: 6px;
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 860px) {
+      .two-col {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .daily-chart {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      height: 155px;
+      padding-top: 18px;
+      overflow-x: auto;
+    }
+
+    .daily-col {
+      flex: 1;
+      min-width: 34px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      height: 100%;
+      justify-content: flex-end;
+    }
+
+    .daily-bar-wrap {
+      width: 100%;
+      max-width: 30px;
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 7px;
+      overflow: hidden;
+    }
+
+    .daily-bar {
+      width: 100%;
+      min-height: 3px;
+      border-radius: 7px 7px 0 0;
+      background: linear-gradient(180deg, var(--emerald), var(--blue));
+      transition: height 0.25s ease;
+    }
+
+    .daily-lbl {
+      font-size: 10px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .daily-val {
+      font-size: 10px;
+      color: #cbd5e1;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .ranked-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .rank-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .rank-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+
+    .rank-name {
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .rank-meta {
+      color: var(--muted);
+      font-size: 11.5px;
+      flex-shrink: 0;
+    }
+
+    .bar-track {
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--emerald), var(--blue));
+    }
+
+    .tracks-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 10px;
+    }
+
+    .track-card {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      background: #04070d;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 10px;
+      min-width: 0;
+    }
+
+    .track-art {
+      width: 48px;
+      height: 48px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: var(--surface-2);
+      flex-shrink: 0;
+    }
+
+    .track-body {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .track-title {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-artist {
+      font-size: 11.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-stats {
+      font-size: 11px;
+      color: #6ee7b7;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    input.search-input,
+    select.filter-select {
+      background: #04070d;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 9px;
+      color: var(--text);
+      padding: 7px 11px;
+      font-size: 12.5px;
+      outline: none;
+    }
+
+    input.search-input:focus,
+    select.filter-select:focus {
+      border-color: var(--emerald);
+    }
+
+    .history-table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    th {
+      text-align: left;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 9px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .cell-track {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 220px;
+      max-width: 340px;
+    }
+
+    .cell-art {
+      width: 34px;
+      height: 34px;
+      border-radius: 6px;
+      object-fit: cover;
+      background: var(--surface-2);
+      flex-shrink: 0;
+    }
+
+    .cell-track a {
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 600;
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 270px;
+    }
+
+    .cell-track a:hover {
+      color: #6ee7b7;
+    }
+
+    .cell-sub {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 270px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    .badge.ok {
+      border-color: rgba(16, 185, 129, 0.4);
+      background: rgba(16, 185, 129, 0.12);
+      color: #6ee7b7;
+    }
+
+    .badge.blue {
+      border-color: rgba(59, 130, 246, 0.4);
+      background: rgba(59, 130, 246, 0.14);
+      color: #93c5fd;
+    }
+
+    .badge.warn {
+      border-color: rgba(245, 158, 11, 0.4);
+      background: rgba(245, 158, 11, 0.12);
+      color: #fcd34d;
+    }
+
+    .icon-del-btn {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--muted);
+      border-radius: 7px;
+      width: 24px;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+
+    .icon-del-btn:hover {
+      border-color: rgba(239, 68, 68, 0.55);
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+    }
+
+    .empty {
+      padding: 22px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <img src="icons/aaxion-48.png" alt="Aaxion" />
+        <div>
+          <h1>Aaxion Music · Browser Listening Stats</h1>
+          <div class="brand-sub">
+            <span id="deviceBadge" class="pill">Device: Zen Browser</span>
+            <span id="serverBadge" class="pill">Server: —</span>
+          </div>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="refreshBtn" class="btn" type="button">Refresh</button>
+        <button id="copyJsonBtn" class="btn" type="button">Copy Sync JSON</button>
+        <button id="downloadJsonBtn" class="btn" type="button">Download JSON</button>
+        <button id="syncNowBtn" class="btn btn-primary" type="button">Sync to Server</button>
+        <button id="clearStatsBtn" class="btn btn-danger" type="button">Clear</button>
+      </div>
+    </header>
+
+    <div id="feedbackBanner" class="feedback"></div>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Listen Time</div>
+        <div id="kpiTotalTime" class="kpi-value">0m</div>
+        <div id="kpiTodayTime" class="kpi-sub">Today: 0m</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Counted Plays</div>
+        <div id="kpiTotalPlays" class="kpi-value">0</div>
+        <div id="kpiTodayPlays" class="kpi-sub">Today: 0 plays</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Unique Library Reach</div>
+        <div id="kpiUniqueSongs" class="kpi-value">0</div>
+        <div id="kpiUniqueArtists" class="kpi-sub">0 artists tracked</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Server Sync Queue</div>
+        <div id="kpiUnsynced" class="kpi-value">0</div>
+        <div id="kpiTotalEvents" class="kpi-sub">0 total sessions stored</div>
+      </div>
+    </section>
+
+    <section class="two-col">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Daily Listening (Last 14 Days)</span>
+        </div>
+        <div id="dailyChart" class="daily-chart"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Top Artists</span>
+        </div>
+        <div id="topArtistsList" class="ranked-list"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Top Tracks</span>
+      </div>
+      <div id="topTracksGrid" class="tracks-grid"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Session History (StatsSyncEvent Log)</span>
+        <div class="filter-bar">
+          <input id="searchInput" class="search-input" type="search" placeholder="Search title, artist, album, songKey..." />
+          <select id="statusFilter" class="filter-select">
+            <option value="all">All sessions</option>
+            <option value="counted">Eligible / Counted (&ge;30s)</option>
+            <option value="pending">Pending server sync (&ge;30s)</option>
+            <option value="synced">Synced</option>
+            <option value="skipped">Under 30s (local only)</option>
+          </select>
+        </div>
+      </div>
+      <div class="history-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Track</th>
+              <th>Source</th>
+              <th>Listened / Duration</th>
+              <th>When</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="historyTbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="stats.js"></script>
+</body>
+</html>
