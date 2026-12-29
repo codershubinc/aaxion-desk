@@ -239,6 +239,7 @@ fun MusicStatsScreen(
                                 )
                                 TopArtistsCard(
                                     artists = snapshot.topArtists,
+                                    serverUri = serverUri,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -255,6 +256,7 @@ fun MusicStatsScreen(
                                 )
                                 TopArtistsCard(
                                     artists = snapshot.topArtists,
+                                    serverUri = serverUri,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }

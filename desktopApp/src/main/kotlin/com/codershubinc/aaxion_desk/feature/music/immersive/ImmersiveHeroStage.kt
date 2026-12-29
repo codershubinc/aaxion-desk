@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -19,7 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +46,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
+import com.codershubinc.aaxion_desk.core.media.music.SongKeyHelper
+import com.codershubinc.aaxion_desk.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TimeFormatHelper
 import com.codershubinc.aaxion_desk.ui.components.AaxionBrandArtwork
 import com.codershubinc.aaxion_desk.ui.components.AaxionBrandIconAsset
@@ -145,7 +150,7 @@ internal fun OrbitalVinylArtwork(
                     url = artworkUrl,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
-                    svgMaxSizePx = 512,
+                    svgMaxSizePx = 768,
                     modifier = Modifier.fillMaxSize(),
                     placeholder = {
                         AaxionBrandArtwork(
@@ -214,6 +219,7 @@ internal fun EditorialTrackTypographyStack(
     primaryAccent: Color,
     positionMsProvider: () -> Long,
     isCompact: Boolean,
+    serverUri: String = "",
     modifier: Modifier = Modifier
 ) {
     val editorial = remember(state.title, displayArtist, displayAlbum, state.subtitle, state.codecLabel, state.rawPath) {
@@ -226,6 +232,17 @@ internal fun EditorialTrackTypographyStack(
             rawPath = state.rawPath
         )
     }
+    val resolvedBase = remember(serverUri, state.artworkUrl, state.streamUrl) {
+        serverUri.ifBlank {
+            extractServerBaseUrl(state.artworkUrl) ?: extractServerBaseUrl(state.streamUrl).orEmpty()
+        }
+    }
+    val primaryArtist = remember(displayArtist) {
+        SongKeyHelper.splitArtists(displayArtist).firstOrNull().orEmpty()
+    }
+    val artistImageUrl = remember(resolvedBase, primaryArtist) {
+        AaxionUrlBuilder.buildArtistImageUrl(resolvedBase, primaryArtist).takeIf { it.isNotBlank() }
+    }
 
     EditorialTrackTypographyContent(
         badgeText = "• NOW PLAYING",
@@ -235,8 +252,19 @@ internal fun EditorialTrackTypographyStack(
         primaryAccent = primaryAccent,
         positionMsProvider = positionMsProvider,
         isCompact = isCompact,
+        artistImageUrl = artistImageUrl,
+        artistContentDescription = primaryArtist,
         modifier = modifier
     )
+}
+
+private fun extractServerBaseUrl(url: String?): String? {
+    val clean = url?.trim().orEmpty()
+    if (!clean.startsWith("http://", ignoreCase = true) && !clean.startsWith("https://", ignoreCase = true)) {
+        return null
+    }
+    val apiIdx = clean.indexOf("/api/")
+    return if (apiIdx > 8) clean.substring(0, apiIdx) else null
 }
 
 @Composable
@@ -248,6 +276,8 @@ internal fun EditorialTrackTypographyContent(
     primaryAccent: Color,
     positionMsProvider: () -> Long,
     isCompact: Boolean,
+    artistImageUrl: String? = null,
+    artistContentDescription: String = "",
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -282,17 +312,41 @@ internal fun EditorialTrackTypographyContent(
             overflow = TextOverflow.Ellipsis
         )
 
-        // Subtitle: remaining tags/performers joined with " • " in accentColor
+        // Subtitle: artist avatar (when available) + remaining tags/performers joined with " • "
         val subtitleTint = if (primaryAccent.luminance() > 0.18f) primaryAccent else StageMintAccent
-        Text(
-            text = editorial.subtitleLine,
-            color = subtitleTint,
-            fontFamily = ModernSans,
-            fontWeight = FontWeight.Medium,
-            fontSize = if (isCompact) 14.sp else 16.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        var artistImgFailed by remember(artistImageUrl) { mutableStateOf(false) }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (!artistImageUrl.isNullOrBlank() && !artistImgFailed) {
+                Box(
+                    modifier = Modifier
+                        .size(if (isCompact) 22.dp else 24.dp)
+                        .clip(CircleShape)
+                        .background(Surface2)
+                        .border(0.8.dp, subtitleTint.copy(alpha = 0.45f), CircleShape)
+                ) {
+                    RemoteImage(
+                        url = artistImageUrl,
+                        contentDescription = artistContentDescription,
+                        contentScale = ContentScale.Crop,
+                        svgMaxSizePx = 128,
+                        onError = { artistImgFailed = true },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            Text(
+                text = editorial.subtitleLine,
+                color = subtitleTint,
+                fontFamily = ModernSans,
+                fontWeight = FontWeight.Medium,
+                fontSize = if (isCompact) 14.sp else 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
         // Secondary Line: Label / Source / Album
         if (editorial.secondaryLine.isNotBlank()) {

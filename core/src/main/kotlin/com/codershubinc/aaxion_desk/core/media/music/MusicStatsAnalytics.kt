@@ -38,7 +38,9 @@ data class MusicTopArtistEntry(
     val artist: String,
     val playCount: Long,
     val totalListenMs: Long,
-    val uniqueSongs: Int
+    val uniqueSongs: Int,
+    val artistKey: String = SongKeyHelper.canonicalArtistKey(artist),
+    val imageUrl: String = ""
 )
 
 data class MusicStatsSnapshot(
@@ -222,7 +224,8 @@ object MusicStatsAnalytics {
                     artist = acc.displayName,
                     playCount = acc.playCount,
                     totalListenMs = acc.listenMs,
-                    uniqueSongs = acc.songKeys.size
+                    uniqueSongs = acc.songKeys.size,
+                    artistKey = SongKeyHelper.canonicalArtistKey(acc.displayName)
                 )
             }
             .sortedWith(

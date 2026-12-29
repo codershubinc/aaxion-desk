@@ -45,6 +45,7 @@ import com.codershubinc.aaxion_desk.core.media.music.MusicStatsAnalytics
 import com.codershubinc.aaxion_desk.core.media.music.MusicTopArtistEntry
 import com.codershubinc.aaxion_desk.core.media.music.MusicTopSongEntry
 import com.codershubinc.aaxion_desk.core.model.MusicTrack
+import com.codershubinc.aaxion_desk.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_desk.core.network.buildArtworkUrl
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TimeFormatHelper
 import com.codershubinc.aaxion_desk.ui.components.AaxionBrandArtwork
@@ -277,6 +278,7 @@ internal fun TopSongsCard(
 @Composable
 internal fun TopArtistsCard(
     artists: List<MusicTopArtistEntry>,
+    serverUri: String = "",
     modifier: Modifier = Modifier
 ) {
     val accent = AaxionTheme.accent
@@ -357,6 +359,14 @@ internal fun TopArtistsCard(
                                     modifier = Modifier.width(20.dp)
                                 )
 
+                                val artistImageUrl = remember(serverUri, entry.artist, entry.artistKey, entry.imageUrl) {
+                                    AaxionUrlBuilder.buildArtistImageUrl(
+                                        baseUrl = serverUri,
+                                        artistName = entry.artist,
+                                        artistKey = entry.artistKey,
+                                        imageUrl = entry.imageUrl
+                                    ).takeIf { it.isNotBlank() }
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
@@ -365,13 +375,37 @@ internal fun TopArtistsCard(
                                         .border(0.8.dp, accent.copy(alpha = 0.28f), CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = initial,
-                                        color = accent,
-                                        fontFamily = ModernSans,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    if (artistImageUrl != null) {
+                                        RemoteImage(
+                                            url = artistImageUrl,
+                                            contentDescription = entry.artist,
+                                            contentScale = ContentScale.Crop,
+                                            svgMaxSizePx = 128,
+                                            modifier = Modifier.fillMaxSize(),
+                                            placeholder = {
+                                                Box(
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = initial,
+                                                        color = accent,
+                                                        fontFamily = ModernSans,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    } else {
+                                        Text(
+                                            text = initial,
+                                            color = accent,
+                                            fontFamily = ModernSans,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
 
                                 Column(modifier = Modifier.weight(1f)) {

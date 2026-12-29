@@ -72,6 +72,7 @@ private val MUSIC_SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f)
 fun MusicImmersiveOverlay(
     controller: MusicPlayerController,
     subtitlesRepository: MusicSubtitlesRepository? = null,
+    serverUri: String = "",
     isFullscreen: Boolean,
     showQueue: Boolean,
     onToggleQueue: () -> Unit,
@@ -329,10 +330,10 @@ fun MusicImmersiveOverlay(
         val estimatedUpperHeight = (maxHeight - 210.dp).coerceAtLeast(240.dp)
         val isCompact = targetStageWidth < 840.dp || estimatedUpperHeight < 370.dp
         val targetArtSize = when {
-            estimatedUpperHeight < 300.dp -> 210.dp
-            targetStageWidth < 820.dp || estimatedUpperHeight < 380.dp -> 260.dp
-            estimatedUpperHeight > 520.dp && targetStageWidth > 1040.dp -> 336.dp
-            else -> 312.dp
+            estimatedUpperHeight < 290.dp -> 236.dp
+            targetStageWidth < 800.dp || estimatedUpperHeight < 370.dp -> 296.dp
+            estimatedUpperHeight > 500.dp && targetStageWidth > 980.dp -> 384.dp
+            else -> 344.dp
         }
         val artSize by animateDpAsState(
             targetValue = targetArtSize,
@@ -480,6 +481,7 @@ fun MusicImmersiveOverlay(
                         primaryAccent = primaryAccent,
                         positionMsProvider = positionMsProvider,
                         isCompact = isCompact,
+                        serverUri = serverUri,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                 }

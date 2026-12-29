@@ -1,9 +1,11 @@
 package com.codershubinc.aaxion_desk.core.network
 
 import com.codershubinc.aaxion_desk.core.data.SavedServerProfile
+import com.codershubinc.aaxion_desk.core.media.music.SongKeyHelper
 import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.model.MusicTrack
 import com.codershubinc.aaxion_desk.core.model.ResolvedShareBaseUrls
+import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
@@ -19,6 +21,39 @@ object AaxionUrlBuilder {
         } catch (_: Exception) {
             rawPath
         }
+
+    /**
+     * Produces a stable cache key for artwork/poster/image URLs that survives access-token
+     * rotations (`?tkn=...` / `?token=...`) and LAN <-> Tunnel host failovers on `/api/v1/` paths.
+     */
+    fun canonicalImageCacheKey(rawUrl: String): String {
+        val clean = rawUrl.trim()
+        if (clean.isBlank()) return ""
+        if (clean.startsWith("file://", ignoreCase = true)) return clean
+        val parsed = runCatching { URI(clean) }.getOrNull() ?: return clean
+        val path = parsed.rawPath.orEmpty()
+        val filteredQuery = parsed.rawQuery
+            ?.split('&')
+            ?.filter { param ->
+                val name = param.substringBefore('=')
+                name.isNotBlank() &&
+                    !name.equals("tkn", ignoreCase = true) &&
+                    !name.equals("token", ignoreCase = true) &&
+                    !name.equals("auth", ignoreCase = true)
+            }
+            ?.sorted()
+            ?.joinToString("&")
+            .orEmpty()
+
+        val prefix = if (path.startsWith("/api/v1/", ignoreCase = true)) {
+            path
+        } else {
+            val scheme = parsed.scheme.orEmpty()
+            val authority = parsed.rawAuthority.orEmpty()
+            if (scheme.isNotBlank() && authority.isNotBlank()) "$scheme://$authority$path" else path
+        }
+        return if (filteredQuery.isNotEmpty()) "$prefix?$filteredQuery" else prefix
+    }
 
     fun buildStreamUrl(baseUrl: String, rawPath: String, token: String): String {
         val base = ApiEndpoints.url(baseUrl, ApiEndpoints.FILES.STREAM)
@@ -58,6 +93,32 @@ object AaxionUrlBuilder {
         if (cleanBase.isBlank() || cleanKey.isBlank()) return ""
         val endpoint = ApiEndpoints.url(cleanBase, "${ApiEndpoints.MUSIC_STATS.ARTWORK}/${encodePath(cleanKey)}")
         return if (token.isNotBlank()) "$endpoint?tkn=${encodePath(token)}" else endpoint
+    }
+
+    /**
+     * Resolves the server's cached or YTM-fetched portrait URL for an artist from `/api/v1/music/stats/artist-image/{artistKey}`.
+     */
+    fun buildArtistImageUrl(
+        baseUrl: String,
+        artistName: String,
+        artistKey: String = "",
+        imageUrl: String = ""
+    ): String {
+        val cleanBase = cleanBaseUrl(baseUrl)
+        val cleanImg = imageUrl.trim()
+        if (cleanImg.startsWith("http://", ignoreCase = true) || cleanImg.startsWith("https://", ignoreCase = true)) {
+            return cleanImg
+        }
+        if (cleanBase.isBlank()) return ""
+        if (cleanImg.isNotBlank()) {
+            val rel = if (cleanImg.startsWith("/")) cleanImg else "/$cleanImg"
+            return "$cleanBase$rel"
+        }
+        val cleanArtist = artistName.trim()
+        val resolvedKey = artistKey.trim().ifBlank { SongKeyHelper.canonicalArtistKey(cleanArtist) }
+        if (resolvedKey.isBlank()) return ""
+        val endpoint = "${ApiEndpoints.url(cleanBase, ApiEndpoints.MUSIC_STATS.ARTIST_IMAGE)}/${encodePath(resolvedKey)}"
+        return if (cleanArtist.isNotBlank()) "$endpoint?name=${encodePath(cleanArtist)}" else endpoint
     }
 
     /**

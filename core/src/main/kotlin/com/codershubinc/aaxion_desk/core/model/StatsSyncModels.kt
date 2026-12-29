@@ -130,6 +130,8 @@ data class ServerSongStat(
 
 data class ServerArtistStat(
     @SerializedName("artist") val artist: String = "",
+    @SerializedName("artistKey") val artistKey: String = "",
+    @SerializedName("imageUrl") val imageUrl: String = "",
     @SerializedName("playCount") val playCount: Long = 0L,
     @SerializedName("totalListenMs") val totalListenMs: Long = 0L,
     @SerializedName("uniqueSongsCount") val uniqueSongsCount: Int = 0

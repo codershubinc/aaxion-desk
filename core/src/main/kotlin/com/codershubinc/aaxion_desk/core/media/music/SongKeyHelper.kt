@@ -51,7 +51,22 @@ object SongKeyHelper {
     fun buildSongKey(title: String, artists: List<String>): String {
         val normTitle = normalizeTitle(title)
         val normArtists = normalizeArtists(artists).joinToString(",")
-        val canonical = "$normTitle|$normArtists"
+        return sha256Prefix32("$normTitle|$normArtists")
+    }
+
+    fun buildSongKey(title: String, rawArtist: String): String =
+        buildSongKey(title, splitArtists(rawArtist))
+
+    /**
+     * Deterministic 32-hex SHA-256 prefix matching the Go server's `CanonicalArtistID(name)`.
+     */
+    fun canonicalArtistKey(artistName: String): String {
+        val norm = normalizeTitle(artistName)
+        if (norm.isBlank() || norm == "unknown artist") return ""
+        return sha256Prefix32(norm)
+    }
+
+    private fun sha256Prefix32(canonical: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(StandardCharsets.UTF_8))
         return buildString(32) {
@@ -62,9 +77,6 @@ object SongKeyHelper {
             }
         }
     }
-
-    fun buildSongKey(title: String, rawArtist: String): String =
-        buildSongKey(title, splitArtists(rawArtist))
 
     private const val HEX_CHARS = "0123456789abcdef"
 }

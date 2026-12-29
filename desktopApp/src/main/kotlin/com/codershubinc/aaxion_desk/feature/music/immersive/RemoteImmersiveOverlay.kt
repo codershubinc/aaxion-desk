@@ -98,6 +98,7 @@ import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
 import com.codershubinc.aaxion_desk.core.media.music.MusicLibraryRepository
 import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitlesRepository
 import com.codershubinc.aaxion_desk.core.media.music.MusicSubtitlesState
+import com.codershubinc.aaxion_desk.core.media.music.SongKeyHelper
 import com.codershubinc.aaxion_desk.core.model.RemoteNowPlayingState
 import com.codershubinc.aaxion_desk.core.model.SyncedAudioQueueDto
 import com.codershubinc.aaxion_desk.core.model.listRemoteNowPlayingStates
@@ -523,10 +524,10 @@ fun RemoteImmersiveOverlay(
         val estimatedUpperHeight = (maxHeight - 210.dp).coerceAtLeast(240.dp)
         val isCompact = targetStageWidth < 840.dp || estimatedUpperHeight < 370.dp
         val targetArtSize = when {
-            estimatedUpperHeight < 300.dp -> 210.dp
-            targetStageWidth < 820.dp || estimatedUpperHeight < 380.dp -> 260.dp
-            estimatedUpperHeight > 520.dp && targetStageWidth > 1040.dp -> 336.dp
-            else -> 312.dp
+            estimatedUpperHeight < 290.dp -> 236.dp
+            targetStageWidth < 800.dp || estimatedUpperHeight < 370.dp -> 296.dp
+            estimatedUpperHeight > 500.dp && targetStageWidth > 980.dp -> 384.dp
+            else -> 344.dp
         }
         val artSize by animateDpAsState(
             targetValue = targetArtSize,
@@ -692,6 +693,12 @@ fun RemoteImmersiveOverlay(
                         maxHeight = artSize + 24.dp
                     )
 
+                    val primaryRemoteArtist = remember(artistsText) {
+                        SongKeyHelper.splitArtists(artistsText).firstOrNull().orEmpty()
+                    }
+                    val remoteArtistImgUrl = remember(serverUri, primaryRemoteArtist) {
+                        AaxionUrlBuilder.buildArtistImageUrl(serverUri, primaryRemoteArtist).takeIf { it.isNotBlank() }
+                    }
                     EditorialTrackTypographyContent(
                         badgeText = if (isPlaying) {
                             "• PLAYING ON ${deviceLabel.uppercase()}"
@@ -704,6 +711,8 @@ fun RemoteImmersiveOverlay(
                         primaryAccent = uiAccent,
                         positionMsProvider = positionMsProvider,
                         isCompact = isCompact,
+                        artistImageUrl = remoteArtistImgUrl,
+                        artistContentDescription = primaryRemoteArtist,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                 }
