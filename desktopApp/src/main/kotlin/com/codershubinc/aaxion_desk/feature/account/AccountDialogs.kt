@@ -163,9 +163,10 @@ internal fun AccountField(
     accentColor: Color,
     isMono: Boolean = false,
     isPassword: Boolean = false,
+    singleLine: Boolean = true,
     onFocusChanged: (Boolean) -> Unit = {}
 ) {
-    val shape = RoundedCornerShape(CornerRadiusPill)
+    val shape = RoundedCornerShape(if (singleLine) CornerRadiusPill else CornerRadiusSmall)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = label.uppercase(),
@@ -178,12 +179,15 @@ internal fun AccountField(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(DeskAccountSpacing.InputHeight)
+                .then(
+                    if (singleLine) Modifier.height(DeskAccountSpacing.InputHeight)
+                    else Modifier.heightIn(min = 68.dp, max = 110.dp)
+                )
                 .clip(shape)
                 .background(Surface2)
                 .border(0.8.dp, GlassHairline, shape)
-                .padding(horizontal = 12.dp),
-            contentAlignment = Alignment.CenterStart
+                .padding(horizontal = 12.dp, vertical = if (singleLine) 0.dp else 8.dp),
+            contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart
         ) {
             if (value.isEmpty() && placeholder.isNotEmpty()) {
                 Text(
@@ -196,7 +200,7 @@ internal fun AccountField(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                singleLine = true,
+                singleLine = singleLine,
                 visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
                 textStyle = TextStyle(
                     color = TextPrimary,
@@ -440,6 +444,7 @@ internal fun AdminUserFormDialog(
     var status by remember(editingUser) { mutableStateOf(editingUser?.status ?: "active") }
     var maxDevices by remember(editingUser) { mutableStateOf((editingUser?.maxDevices ?: 10).toString()) }
     var rootPath by remember(editingUser) { mutableStateOf(editingUser?.rootPath.orEmpty()) }
+    var allowedPathsText by remember(editingUser) { mutableStateOf(editingUser?.allowedPaths?.joinToString("\n").orEmpty()) }
     var selectedScopes by remember(editingUser) {
         mutableStateOf(
             if (editingUser != null) editingUser.scopes.toSet()
@@ -467,8 +472,17 @@ internal fun AdminUserFormDialog(
                 onClick = {
                     if (isSaving) return@GlassButton
                     if (isCreate && (username.trim().isBlank() || password.isBlank())) return@GlassButton
-                    val md = maxDevices.toIntOrNull() ?: if (role == "admin") 0 else 10
+                    val md = maxDevices.toIntOrNull() ?: when (role) {
+                        "admin" -> 0
+                        "guest" -> 3
+                        else -> 10
+                    }
                     val scopeList = if (role == "admin") listOf("*") else selectedScopes.toList()
+                    val allowedPathsList = if (role == "admin") {
+                        emptyList()
+                    } else {
+                        allowedPathsText.lines().map { it.trim() }.filter { it.isNotBlank() }
+                    }
                     if (isCreate) {
                         onCreate(
                             AdminCreateUserRequest(
@@ -481,6 +495,7 @@ internal fun AdminUserFormDialog(
                                 status = status,
                                 scopes = scopeList,
                                 rootPath = rootPath.trim(),
+                                allowedPaths = allowedPathsList,
                                 maxDevices = md
                             )
                         )
@@ -496,6 +511,7 @@ internal fun AdminUserFormDialog(
                                 isActive = status == "active",
                                 scopes = scopeList,
                                 rootPath = rootPath.trim(),
+                                allowedPaths = allowedPathsList,
                                 maxDevices = md,
                                 newPassword = password.takeIf { it.isNotBlank() }
                             )
@@ -527,11 +543,36 @@ internal fun AdminUserFormDialog(
                 isPassword = true
             )
             AccountField("Root Path", rootPath, { rootPath = it }, "Blank = default", accentColor, isMono = true)
+            if (role != "admin") {
+                AccountField(
+                    label = if (role == "guest") "Allowed Directories (required for guests)" else "Allowed Directories (one per line)",
+                    value = allowedPathsText,
+                    onValueChange = { allowedPathsText = it },
+                    placeholder = "/run/media/swap/HDD/Music\n/home/swap/Shared",
+                    accentColor = accentColor,
+                    isMono = true,
+                    singleLine = false
+                )
+                if (role == "guest") {
+                    Text(
+                        "Guests can only access directories listed above (no default system roots).",
+                        color = TextTertiary,
+                        fontSize = 10.5.sp
+                    )
+                }
+            }
             AccountField("Max Devices", maxDevices, { maxDevices = it.filter(Char::isDigit) }, "0 = unlimited", accentColor, isMono = true)
 
             Text("ROLE", color = TextTertiary, fontSize = 10.sp, fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SelectableScopePill("USER", role == "user", accentColor) { role = "user" }
+                SelectableScopePill("GUEST", role == "guest", TextSecondary) {
+                    role = "guest"
+                    if (isCreate) {
+                        selectedScopes = setOf("READ_MEDIA", "READ_FILES")
+                        if (maxDevices == "10") maxDevices = "3"
+                    }
+                }
                 SelectableScopePill("ADMIN", role == "admin", AccentAmber) { role = "admin" }
             }
 

@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -22,7 +24,9 @@ import com.codershubinc.aaxion_desk.core.media.RecentPlaybackManager
 import com.codershubinc.aaxion_desk.core.media.music.MusicLibraryRepository
 import com.codershubinc.aaxion_desk.platform.media.music.MusicPlayerController
 import com.codershubinc.aaxion_desk.platform.media.video.VideoPlayerController
+import com.codershubinc.aaxion_desk.core.model.AccessibleDirsResponse
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
+import com.codershubinc.aaxion_desk.core.network.AaxionRetrofitFactory
 import com.codershubinc.aaxion_desk.core.network.LiveStatsWsClient
 import com.codershubinc.aaxion_desk.core.network.NetworkRouting
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
@@ -69,6 +73,20 @@ fun HomeScreen(
 ) {
     val accentColor = AaxionTheme.accent
     var refreshTrigger by remember { mutableIntStateOf(0) }
+    var accessibleDirs by remember { mutableStateOf<AccessibleDirsResponse?>(null) }
+
+    LaunchedEffect(serverUri, token, refreshTrigger) {
+        if (serverUri.isNotBlank() && token.isNotBlank()) {
+            val res = runCatching {
+                AaxionRetrofitFactory.getApiService(serverUri).getAccessibleDirs("Bearer $token")
+            }.getOrNull()
+            if (res?.isSuccessful == true) {
+                accessibleDirs = res.body()
+            }
+        } else {
+            accessibleDirs = null
+        }
+    }
 
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
@@ -111,6 +129,7 @@ fun HomeScreen(
 
         StorageHeroCard(
             storageInfo = storageInfo,
+            accessibleDirs = accessibleDirs,
             isLoading = isStorageLoading,
             accentColor = accentColor,
             onOpenStorageHub = onNavigateToStorage,

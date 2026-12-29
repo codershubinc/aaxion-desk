@@ -122,7 +122,13 @@ class DriveViewModelTest {
         val dir = tempFolder.newFolder("vm-drive").toPath()
         val prefs = PreferencesStore(dir)
         val tokenManager = TokenManager(dir).apply {
-            saveSession(serverUri, "master-tok", "access-tok")
+            saveSession(
+                serverUri = serverUri,
+                masterToken = "master-tok",
+                accessToken = "access-tok",
+                role = "admin",
+                scopes = listOf("*")
+            )
         }
         val mediaDirs = MediaDirectoryManager(prefs)
         val omdbDb = OmdbMetadataCacheDb(dir)

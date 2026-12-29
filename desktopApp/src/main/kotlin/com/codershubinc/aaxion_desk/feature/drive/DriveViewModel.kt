@@ -5,8 +5,10 @@ import com.codershubinc.aaxion_desk.core.data.PreferencesStore
 import com.codershubinc.aaxion_desk.core.data.TokenManager
 import com.codershubinc.aaxion_desk.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_desk.core.media.MediaDirectoryManager
+import com.codershubinc.aaxion_desk.core.model.AccessibleDirDto
 import com.codershubinc.aaxion_desk.core.model.FileItem
 import com.codershubinc.aaxion_desk.core.model.StorageInfoResponse
+import com.codershubinc.aaxion_desk.core.network.ApiErrorFormatter
 import com.codershubinc.aaxion_desk.core.network.Fetcher
 import com.codershubinc.aaxion_desk.core.network.OmdbClient
 import com.codershubinc.aaxion_desk.core.upload.UploadManager
@@ -114,11 +116,22 @@ class DriveViewModel(
         scope.launch {
             val token = tokenManager.getAccessToken().orEmpty()
             var startPath = "/"
-            runCatching {
-                val res = Fetcher.getInstance().getService(serverUri).getRootPath("Bearer $token")
-                if (res.isSuccessful) {
-                    val root = res.body()?.rootPath?.trim().orEmpty()
-                    if (root.isNotBlank()) startPath = root
+            val api = Fetcher.getInstance().getService(serverUri)
+            val dirsRes = runCatching { api.getAccessibleDirs("Bearer $token") }.getOrNull()
+            val dirsBody = dirsRes?.body()
+            if (dirsRes?.isSuccessful == true && dirsBody != null) {
+                if (dirsBody.rootPath.isNotBlank()) {
+                    startPath = dirsBody.rootPath.trim()
+                } else if (dirsBody.directories.isNotEmpty()) {
+                    startPath = dirsBody.directories.first().path
+                }
+            } else {
+                runCatching {
+                    val res = api.getRootPath("Bearer $token")
+                    if (res.isSuccessful) {
+                        val root = res.body()?.rootPath?.trim().orEmpty()
+                        if (root.isNotBlank()) startPath = root
+                    }
                 }
             }
             fetchFiles(startPath)
@@ -127,6 +140,12 @@ class DriveViewModel(
 
     fun refreshStorage(serverUri: String = tokenManager.getServerUri().orEmpty()) {
         if (serverUri.isBlank()) return
+        val session = tokenManager.currentSession
+        if (session != null && !session.isAdmin) {
+            _storageInfo.value = null
+            _isStorageLoading.value = false
+            return
+        }
         scope.launch {
             _isStorageLoading.value = true
             try {
@@ -238,7 +257,11 @@ class DriveViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = "HTTP ${res.code()}: ${res.message().ifBlank { "Failed to load directory" }}"
+                            errorMessage = com.codershubinc.aaxion_desk.core.network.ApiErrorFormatter.formatRetrofitError(
+                                response = res,
+                                fallbackAction = "list_files",
+                                fallbackMessage = res.message().ifBlank { "Failed to load directory" }
+                            )
                         )
                     }
                 }
@@ -549,9 +572,9 @@ class DriveViewModel(
         }
     }
 
-    suspend fun createDirectory(folderName: String): Boolean {
+    suspend fun createDirectory(folderName: String): String? {
         val clean = folderName.trim().trim('/')
-        if (clean.isBlank()) return false
+        if (clean.isBlank()) return "Folder name cannot be empty."
         val curr = _uiState.value.currentPath
         val target = if (curr.endsWith('/')) "$curr$clean" else "$curr/$clean"
         val serverUri = tokenManager.getServerUri().orEmpty()
@@ -561,12 +584,16 @@ class DriveViewModel(
             if (res.isSuccessful || res.code() == 201) {
                 synchronized(dirCacheLock) { directoryCache.remove(DrivePathHelper.normalizePath(curr)) }
                 fetchFiles(curr, forceRefresh = true)
-                true
+                null
             } else {
-                false
+                ApiErrorFormatter.formatRetrofitError(
+                    response = res,
+                    fallbackAction = "create_dir",
+                    fallbackMessage = "Failed to create folder."
+                )
             }
-        } catch (_: Exception) {
-            false
+        } catch (e: Exception) {
+            e.localizedMessage ?: "Failed to create folder."
         }
     }
 

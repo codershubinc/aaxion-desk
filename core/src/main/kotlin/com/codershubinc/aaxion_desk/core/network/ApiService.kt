@@ -1,5 +1,6 @@
 package com.codershubinc.aaxion_desk.core.network
 
+import com.codershubinc.aaxion_desk.core.model.AccessibleDirsResponse
 import com.codershubinc.aaxion_desk.core.model.AddTrackResponse
 import com.codershubinc.aaxion_desk.core.model.AudioQueueGetResponse
 import com.codershubinc.aaxion_desk.core.model.AudioQueueSaveRequest
@@ -239,6 +240,11 @@ interface ApiService {
     suspend fun logout(
         @Header("Authorization") bearerToken: String
     ): Response<Void>
+
+    @GET(ApiEndpoints.FILES.ACCESSIBLE_DIRS)
+    suspend fun getAccessibleDirs(
+        @Header("Authorization") token: String
+    ): Response<AccessibleDirsResponse>
 
     @GET(ApiEndpoints.FILES.VIEW)
     suspend fun listFiles(

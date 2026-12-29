@@ -718,8 +718,8 @@ fun DriveFilesView(
         CreateFolderModal(
             onConfirm = { name ->
                 scope.launch {
-                    val ok = viewModel.createDirectory(name)
-                    if (ok) AaxionToast.success("Created '$name'") else AaxionToast.error("Failed to create folder")
+                    val errorMessage = viewModel.createDirectory(name)
+                    if (errorMessage == null) AaxionToast.success("Created '$name'") else AaxionToast.error(errorMessage)
                 }
             },
             onDismiss = { showCreateFolder = false }
