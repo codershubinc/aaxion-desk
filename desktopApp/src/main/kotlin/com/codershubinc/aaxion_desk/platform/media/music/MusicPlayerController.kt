@@ -21,8 +21,10 @@ import com.codershubinc.aaxion_desk.core.media.mediasession.MediaSessionMetadata
 import com.codershubinc.aaxion_desk.core.data.LocalPlaySessionRecord
 import com.codershubinc.aaxion_desk.core.data.TokenManager
 import com.codershubinc.aaxion_desk.core.network.AaxionUrlBuilder
+import com.codershubinc.aaxion_desk.core.network.HttpClientFactory
 import com.codershubinc.aaxion_desk.core.network.LiveStatsWsClient
 import com.codershubinc.aaxion_desk.core.network.StatsSyncManager
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,7 +53,11 @@ class MusicPlayerController(
     private val liveStatsWsClient: LiveStatsWsClient? = null,
     private val tokenManager: TokenManager? = null,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
-    private val nowMsProvider: () -> Long = { System.currentTimeMillis() }
+    private val nowMsProvider: () -> Long = { System.currentTimeMillis() },
+    private val tokenRefreshAction: (serverUri: String) -> Boolean = { serverUri ->
+        HttpClientFactory.currentRefreshAction?.invoke(serverUri) ?: false
+    },
+    private val offlineCacheManager: MusicOfflineCacheManager? = MusicOfflineCacheManager.instance
 ) {
     private val queueHandler = MusicQueueHandler()
 
@@ -71,6 +77,13 @@ class MusicPlayerController(
     private var lastQueueCursorWsSentAt: Long = 0L
     private var seekGuardTargetMs: Long = -1L
     private var seekGuardUntilElapsedMs: Long = 0L
+    private val playbackGeneration = AtomicLong(0L)
+    @Volatile
+    private var activeRangeFetcher: RangeByteCacheFetcher? = null
+    @Volatile
+    private var activeProxySessionId: String? = null
+    @Volatile
+    private var activeProxyUrl: String? = null
 
     var onRaiseWindow: (() -> Unit)? = null
 
@@ -177,7 +190,7 @@ class MusicPlayerController(
                         delay(100L)
                         val latest = _uiState.value
                         if (!latest.isActive) return@launch
-                        val currentUrl = latest.streamUrl
+                        val currentUrl = activeProxyUrl ?: latest.streamUrl
                         if (currentUrl.isNotBlank()) {
                             withContext(Dispatchers.IO) {
                                 mediaEngine.playStream(MediaPlaybackOwner.MUSIC, currentUrl)
@@ -464,8 +477,9 @@ class MusicPlayerController(
     fun togglePlayPause() {
         val state = _uiState.value
         if (!state.isActive) return
-        mediaEngine.togglePlayPause(restartStreamUrl = state.streamUrl, isEnded = state.isEnded)
-        if (state.isEnded && state.streamUrl.isNotBlank()) {
+        val restartUrl = activeProxyUrl ?: state.streamUrl
+        mediaEngine.togglePlayPause(restartStreamUrl = restartUrl, isEnded = state.isEnded)
+        if (state.isEnded && restartUrl.isNotBlank()) {
             _uiState.update { it.copy(isEnded = false, isBuffering = true) }
         }
     }
@@ -755,7 +769,9 @@ class MusicPlayerController(
             emitSessionDeltaAndTriggerSync(finalized)
         }
         pushLiveTick(playbackStatus = "Stopped", snapshot = null, force = true)
+        playbackGeneration.incrementAndGet()
         cancelPlaybackJobs(resetRetryState = true)
+        closeActiveRangeSession()
         lastKnownPositionMs = 0L
         seekGuardTargetMs = -1L
         seekGuardUntilElapsedMs = 0L
@@ -771,12 +787,24 @@ class MusicPlayerController(
         mediaSessionManager?.clear()
     }
 
+    private fun closeActiveRangeSession() {
+        LocalRangeHttpProxy.shared.unregister(activeProxySessionId)
+        runCatching { activeRangeFetcher?.close() }
+        activeProxySessionId = null
+        activeRangeFetcher = null
+        activeProxyUrl = null
+    }
+
     private fun startTrackPlayback(
         item: AudioQueueItem,
         snap: MusicQueueHandler.QueueSnapshot,
         initialPositionMs: Long = 0L,
         queueLabel: String = _uiState.value.queueLabel.ifBlank { "Music Queue" }
     ) {
+        val generation = playbackGeneration.incrementAndGet()
+        cancelPlaybackJobs(resetRetryState = false)
+        closeActiveRangeSession()
+
         val safeStartPos = initialPositionMs.coerceAtLeast(0L)
         lastKnownPositionMs = safeStartPos
         userPausedExplicitly = false
@@ -806,6 +834,7 @@ class MusicPlayerController(
             queueLabel = queueLabel.ifBlank { "Music Queue" },
             currentPositionMs = safeStartPos,
             durationMs = item.durationMs,
+            bufferedFraction = 0f,
             isPlaying = true,
             isBuffering = true,
             isEnded = false,
@@ -827,17 +856,109 @@ class MusicPlayerController(
         sessionTracker?.startSession(item = item, isPlaying = true, isBuffering = true)
 
         playJob = scope.launch(Dispatchers.Default) {
+            val prepared = withContext(Dispatchers.IO) {
+                preparePlaybackWithRangeCache(item = item, generation = generation)
+            } ?: return@launch
+            if (playbackGeneration.get() != generation || !_uiState.value.isActive) return@launch
+
             val started = withContext(Dispatchers.IO) {
                 mediaEngine.playStream(
                     owner = MediaPlaybackOwner.MUSIC,
-                    streamUrl = item.streamUrl,
+                    streamUrl = prepared.engineUrl,
                     startPositionMs = safeStartPos
                 )
             }
+            if (playbackGeneration.get() != generation) return@launch
             if (started) {
-                startProgressMonitor(item)
+                startProgressMonitor(prepared.item)
             }
         }
+    }
+
+    private data class PreparedPlayback(
+        val item: AudioQueueItem,
+        val engineUrl: String
+    )
+
+    private fun preparePlaybackWithRangeCache(
+        item: AudioQueueItem,
+        generation: Long
+    ): PreparedPlayback? {
+        if (playbackGeneration.get() != generation) return null
+        val offlinePath = offlineCacheManager?.resolvePlayablePath(item.rawPath)
+        if (!offlinePath.isNullOrBlank()) {
+            val offlineArt = offlineCacheManager?.resolveLocalArtworkUri(item.rawPath)
+            val resolvedItem = if (!offlineArt.isNullOrBlank() && item.artworkUrl.isNullOrBlank()) {
+                item.copy(artworkUrl = offlineArt)
+            } else {
+                item
+            }
+            _uiState.update { state ->
+                if (playbackGeneration.get() == generation && state.isActive) {
+                    state.copy(
+                        bufferedFraction = 1f,
+                        artworkUrl = resolvedItem.artworkUrl ?: state.artworkUrl
+                    )
+                } else state
+            }
+            return PreparedPlayback(item = resolvedItem, engineUrl = offlinePath)
+        }
+
+        val url = item.streamUrl
+        val isRemoteHttp = (url.startsWith("http://") || url.startsWith("https://")) &&
+            !url.startsWith("http://127.0.0.1") &&
+            !url.startsWith("http://localhost")
+        if (!isRemoteHttp) {
+            return PreparedPlayback(item = item, engineUrl = url)
+        }
+
+        val fetcher = RangeByteCacheFetcher(
+            initialStreamUrl = url,
+            durationHintMs = item.durationMs
+        )
+        var effectiveItem = item
+        var warmResult = fetcher.warmUpInitialChunk()
+        if (playbackGeneration.get() != generation) {
+            runCatching { fetcher.close() }
+            return null
+        }
+
+        if (warmResult is RangeWarmResult.HttpError && (warmResult.code == 401 || warmResult.code == 403)) {
+            val serverUri = tokenManager?.getServerUri()?.trim()?.trimEnd('/').orEmpty()
+            val refreshed = serverUri.isNotBlank() && runCatching { tokenRefreshAction(serverUri) }.getOrDefault(false)
+            if (refreshed) {
+                val updatedUrl = rebuildStreamUrlForRetry(item)
+                effectiveItem = item.copy(streamUrl = updatedUrl)
+                fetcher.updateStreamUrl(updatedUrl)
+                _uiState.update { state ->
+                    if (playbackGeneration.get() == generation && state.isActive) {
+                        state.copy(streamUrl = updatedUrl)
+                    } else state
+                }
+                warmResult = fetcher.warmUpInitialChunk()
+                if (playbackGeneration.get() != generation) {
+                    runCatching { fetcher.close() }
+                    return null
+                }
+            }
+        }
+
+        if (warmResult is RangeWarmResult.Ready) {
+            val fileName = effectiveItem.rawPath.substringAfterLast('/').ifBlank { effectiveItem.title }
+            val (sessionId, proxyUrl) = LocalRangeHttpProxy.shared.register(fetcher, fileName = fileName)
+            if (playbackGeneration.get() != generation) {
+                LocalRangeHttpProxy.shared.unregister(sessionId)
+                runCatching { fetcher.close() }
+                return null
+            }
+            activeRangeFetcher = fetcher
+            activeProxySessionId = sessionId
+            activeProxyUrl = proxyUrl
+            return PreparedPlayback(item = effectiveItem, engineUrl = proxyUrl)
+        }
+
+        runCatching { fetcher.close() }
+        return PreparedPlayback(item = effectiveItem, engineUrl = effectiveItem.streamUrl)
     }
 
     internal fun resolvePolledPositionMs(nativePosMs: Long, nowMs: Long = nowMsProvider()): Long {
@@ -940,11 +1061,21 @@ class MusicPlayerController(
                 if (snap.sampleRateHz == 0 || snap.bitrateKbps == 0) {
                     refreshAudioTelemetry()
                 }
+                val fetcher = activeRangeFetcher
+                val bufferedFraction = when {
+                    fetcher == null && !offlineCacheManager?.resolvePlayablePath(item.rawPath).isNullOrBlank() -> 1f
+                    fetcher != null && fetcher.totalLength > 0L && dur > 0L -> {
+                        val approxBytePos = ((pos.toDouble() / dur.toDouble()).coerceIn(0.0, 1.0) * fetcher.totalLength.toDouble()).toLong()
+                        fetcher.bufferedFraction(approxBytePos)
+                    }
+                    else -> fetcher?.bufferedFraction() ?: 0f
+                }
                 _uiState.update { state ->
                     if (state.isActive) {
                         state.copy(
                             currentPositionMs = pos,
                             durationMs = dur,
+                            bufferedFraction = bufferedFraction,
                             volumePercent = mediaEngine.volumePercent.value,
                             isMuted = mediaEngine.isMuted.value
                         )
@@ -1113,22 +1244,29 @@ class MusicPlayerController(
         }
         publishMediaSession()
 
+        val retryGeneration = playbackGeneration.get()
         autoRetryJob?.cancel()
         autoRetryJob = scope.launch(Dispatchers.Default) {
             delay(delayMs)
-            if (userPausedExplicitly || !_uiState.value.isActive) return@launch
+            if (userPausedExplicitly || !_uiState.value.isActive || playbackGeneration.get() != retryGeneration) return@launch
+            closeActiveRangeSession()
             val refreshedUrl = rebuildStreamUrlForRetry(item)
             val updatedItem = item.copy(streamUrl = refreshedUrl)
-            _uiState.update { it.copy(streamUrl = refreshedUrl, isBuffering = true, errorMessage = null) }
+            _uiState.update { it.copy(streamUrl = refreshedUrl, isBuffering = true, bufferedFraction = 0f, errorMessage = null) }
+            val prepared = withContext(Dispatchers.IO) {
+                preparePlaybackWithRangeCache(item = updatedItem, generation = retryGeneration)
+            } ?: return@launch
+            if (playbackGeneration.get() != retryGeneration || !_uiState.value.isActive) return@launch
             val started = withContext(Dispatchers.IO) {
                 mediaEngine.playStream(
                     owner = MediaPlaybackOwner.MUSIC,
-                    streamUrl = refreshedUrl,
+                    streamUrl = prepared.engineUrl,
                     startPositionMs = resumePosMs
                 )
             }
+            if (playbackGeneration.get() != retryGeneration) return@launch
             if (started) {
-                startProgressMonitor(updatedItem)
+                startProgressMonitor(prepared.item)
             } else {
                 scheduleAudioAutoRetry(resumePosMs = resumePosMs, reason = "playStream restart failed")
             }

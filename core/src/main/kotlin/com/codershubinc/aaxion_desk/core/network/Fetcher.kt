@@ -39,17 +39,16 @@ class Fetcher private constructor() {
 }
 
 /**
- * Selective HTTP logging interceptor that logs full bodies for JSON API requests/responses,
- * but omits file binary bodies for uploads, chunk streaming, and file downloads.
+ * Selective HTTP logging interceptor that logs only concise request/status summaries
+ * ([HttpLoggingInterceptor.Level.BASIC], with Authorization headers redacted) for REST endpoints,
+ * never printing response/request body payloads, and silences noisy binary/chunk/artwork transfers.
  */
 class SelectiveHttpLoggingInterceptor(
     logger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT
 ) : Interceptor {
-    private val bodyLogger = HttpLoggingInterceptor(logger).apply {
-        level = HttpLoggingInterceptor.Level.BODY
-    }
-    private val headersLogger = HttpLoggingInterceptor(logger).apply {
-        level = HttpLoggingInterceptor.Level.HEADERS
+    private val basicLogger = HttpLoggingInterceptor(logger).apply {
+        level = HttpLoggingInterceptor.Level.BASIC
+        redactHeader("Authorization")
     }
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -72,11 +71,10 @@ class SelectiveHttpLoggingInterceptor(
             path.contains("/images/") ||
             path.contains("/backup")
 
-        val logger = if (isFileUpload || isBinaryDownload) {
-            headersLogger
+        return if (isFileUpload || isBinaryDownload) {
+            chain.proceed(request)
         } else {
-            bodyLogger
+            basicLogger.intercept(chain)
         }
-        return logger.intercept(chain)
     }
 }

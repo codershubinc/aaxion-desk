@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +17,8 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -85,6 +88,7 @@ import com.codershubinc.aaxion_desk.ui.components.GlassButton
 import com.codershubinc.aaxion_desk.ui.components.GlassCard
 import com.codershubinc.aaxion_desk.ui.components.GlassContextMenu
 import com.codershubinc.aaxion_desk.ui.components.GlassMenuDivider
+import com.codershubinc.aaxion_desk.ui.components.GlassPillIconButton
 import com.codershubinc.aaxion_desk.ui.components.GlassTonalButton
 import com.codershubinc.aaxion_desk.ui.components.RemoteImage
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
@@ -98,9 +102,12 @@ import com.codershubinc.aaxion_desk.ui.theme.AccentViolet
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCard
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCompact
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
+import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusModal
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_desk.ui.theme.GlassBrushes
 import com.codershubinc.aaxion_desk.ui.theme.GlassHairline
 import com.codershubinc.aaxion_desk.ui.theme.GlassSurfaceTint
+import com.codershubinc.aaxion_desk.ui.theme.GlassTonalFill
 import com.codershubinc.aaxion_desk.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_desk.ui.theme.MediaPosterDark
 import com.codershubinc.aaxion_desk.ui.theme.MediaScrimBase
@@ -744,6 +751,7 @@ private fun findMatchingLocalMedia(
     return withPath.firstOrNull { it.title.equals(entry.title.trim(), ignoreCase = true) }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MediaHubDetailsDialog(
     entry: WatchLibraryMediaEntry,
@@ -760,14 +768,15 @@ private fun MediaHubDetailsDialog(
     var isResolvingPlayback by remember(entry.id) { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
+        val modalShape = RoundedCornerShape(CornerRadiusModal)
         Box(
             modifier = Modifier
                 .widthIn(max = 460.dp)
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(CornerRadiusCard))
+                .clip(modalShape)
                 .background(SurfaceModalOled)
-                .border(1.2.dp, AccentAmber.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusCard))
+                .border(1.dp, GlassBrushes.modalTopLitBorder(), modalShape)
         ) {
             if (entry.hasPoster) {
                 RemoteImage(
@@ -783,19 +792,16 @@ private fun MediaHubDetailsDialog(
                     .fillMaxSize()
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), MediaScrimBottom)))
             )
-            Box(
+            GlassPillIconButton(
+                onClick = onDismiss,
+                icon = Icons.Default.Close,
+                contentDescription = "Close",
+                size = 30.dp,
+                iconSize = 15.dp,
                 modifier = Modifier
-                    .align(Alignment.TopStart)
+                    .align(Alignment.TopEnd)
                     .padding(14.dp)
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.7f))
-                    .pointerHand()
-                    .clickable(onClick = onDismiss),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.Close, "Close", tint = TextPrimary, modifier = Modifier.size(16.dp))
-            }
+            )
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -813,13 +819,16 @@ private fun MediaHubDetailsDialog(
                 ).joinToString(" • ")
                 if (info.isNotBlank()) Text(info, color = AccentAmber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 if (entry.genres.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         entry.genres.take(4).forEach { g ->
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(CornerRadiusCompact))
-                                    .background(Color.Black.copy(alpha = 0.55f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(CornerRadiusCompact))
+                                    .background(GlassTonalFill)
+                                    .border(0.8.dp, GlassHairline, RoundedCornerShape(CornerRadiusCompact))
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(g, color = TextSecondary, fontSize = 10.5.sp)

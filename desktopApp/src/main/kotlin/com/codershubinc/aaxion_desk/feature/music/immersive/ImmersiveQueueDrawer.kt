@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -62,9 +63,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.media.music.AudioQueueItem
+import com.codershubinc.aaxion_desk.core.media.music.MusicPlaylistRepository
+import com.codershubinc.aaxion_desk.core.media.music.toSavedQueueTrack
 import com.codershubinc.aaxion_desk.feature.viewer.video.libvlc.TimeFormatHelper
 import com.codershubinc.aaxion_desk.ui.components.AaxionBrandArtwork
 import com.codershubinc.aaxion_desk.ui.components.AaxionBrandIconAsset
+import com.codershubinc.aaxion_desk.ui.components.AaxionToast
+import com.codershubinc.aaxion_desk.ui.components.AaxionTooltip
 import com.codershubinc.aaxion_desk.ui.components.GlassContextMenu
 import com.codershubinc.aaxion_desk.ui.components.GlassMenuDivider
 import com.codershubinc.aaxion_desk.ui.components.RemoteImage
@@ -102,6 +107,7 @@ internal fun TranslucentQueuePanel(
 ) {
     val listState = rememberLazyListState()
     var contextMenuTrackIdx by remember(queue) { mutableStateOf<Int?>(null) }
+    var showSavePlaylistDialog by remember { mutableStateOf(false) }
     LaunchedEffect(currentIndex) {
         if (currentIndex in queue.indices && searchQuery.isBlank()) {
             listState.animateScrollToItem(currentIndex)
@@ -179,15 +185,33 @@ internal fun TranslucentQueuePanel(
                     }
                 }
             }
-            Text(
-                text = "${queue.size} track${if (queue.size == 1) "" else "s"}",
-                style = TextStyle(
-                    fontSize = 10.sp,
-                    fontFamily = JetBrainsMono,
-                    color = Color.White.copy(alpha = 0.40f),
-                    fontFeatureSettings = "tnum"
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (queue.isNotEmpty()) {
+                    AaxionTooltip(text = "Save queue as playlist") {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                            contentDescription = "Save as Playlist",
+                            tint = primaryAccent,
+                            modifier = Modifier
+                                .size(15.dp)
+                                .pointerHand()
+                                .clickable { showSavePlaylistDialog = true }
+                        )
+                    }
+                }
+                Text(
+                    text = "${queue.size} track${if (queue.size == 1) "" else "s"}",
+                    style = TextStyle(
+                        fontSize = 10.sp,
+                        fontFamily = JetBrainsMono,
+                        color = Color.White.copy(alpha = 0.40f),
+                        fontFeatureSettings = "tnum"
+                    )
                 )
-            )
+            }
         }
 
         AnimatedVisibility(visible = isSearchOpen) {
@@ -393,6 +417,12 @@ internal fun TranslucentQueuePanel(
             }
         }
     }
+    ImmersiveSavePlaylistDialogBridge(
+        visible = showSavePlaylistDialog,
+        queue = queue,
+        accentColor = primaryAccent,
+        onDismiss = { showSavePlaylistDialog = false }
+    )
 }
 
 @Composable
@@ -533,6 +563,31 @@ private fun QueueContextMenuAction(
         },
         onClick = onClick,
         modifier = if (enabled) Modifier.pointerHand() else Modifier
+    )
+}
+
+@Composable
+private fun ImmersiveSavePlaylistDialogBridge(
+    visible: Boolean,
+    queue: List<AudioQueueItem>,
+    accentColor: Color,
+    onDismiss: () -> Unit
+) {
+    if (!visible) return
+    CreatePlaylistDialog(
+        title = "Save Queue as Playlist",
+        subtitle = "Save ${queue.size} queued track(s) as a persistent playlist.",
+        initialName = "",
+        confirmLabel = "Save Playlist",
+        accentColor = accentColor,
+        onDismiss = onDismiss,
+        onConfirm = { name ->
+            val items = queue.map { it.toSavedQueueTrack() }
+            if (MusicPlaylistRepository.instance.createPlaylist(name, items) != null) {
+                AaxionToast.success("Saved playlist \"$name\"")
+            }
+            onDismiss()
+        }
     )
 }
 

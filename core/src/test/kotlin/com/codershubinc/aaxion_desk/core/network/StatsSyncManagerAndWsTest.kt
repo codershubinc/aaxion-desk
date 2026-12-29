@@ -446,14 +446,17 @@ class StatsSyncManagerAndWsTest {
             assertFalse("Response body leaked in logs for $path", loggedLines.any { it.contains("RESPONSE_SECRET_BODY") })
         }
 
-        // Control check: small JSON endpoint still logs body
+        // Normal JSON endpoint logs concise method/status summary without leaking request or response bodies
         loggedLines.clear()
         val normalReq = Request.Builder()
             .url("$base/api/v1/music/stats/sync")
             .post("""{"ok":true}""".toRequestBody("application/json".toMediaType()))
             .build()
         client.newCall(normalReq).execute().use { it.body?.string() }
-        assertTrue(loggedLines.any { it.contains("RESPONSE_SECRET_BODY") })
+        assertTrue(loggedLines.any { it.contains("--> POST") && it.contains("/api/v1/music/stats/sync") })
+        assertTrue(loggedLines.any { it.contains("<-- 200") })
+        assertFalse("Request body leaked in logs for JSON endpoint", loggedLines.any { it.contains("ok") && it.contains("{") })
+        assertFalse("Response body leaked in logs for JSON endpoint", loggedLines.any { it.contains("RESPONSE_SECRET_BODY") })
     }
 
     @Test

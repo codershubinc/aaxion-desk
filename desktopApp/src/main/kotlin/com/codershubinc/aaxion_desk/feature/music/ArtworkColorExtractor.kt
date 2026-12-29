@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import com.codershubinc.aaxion_desk.core.media.music.MusicPlayerState
+import com.codershubinc.aaxion_desk.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_desk.ui.theme.StageDeepBlueFallback
 import com.codershubinc.aaxion_desk.ui.theme.StageTealFallback
@@ -35,8 +36,9 @@ internal object ArtworkColorExtractor {
     )
 
     fun getCachedPalette(cacheKey: String?): ExtractedArtworkPalette? {
-        val clean = cacheKey?.trim().orEmpty()
-        if (clean.isBlank()) return null
+        val raw = cacheKey?.trim().orEmpty()
+        if (raw.isBlank()) return null
+        val clean = AaxionUrlBuilder.canonicalImageCacheKey(raw).ifBlank { raw }
         return paletteCache[clean]
     }
 
@@ -47,7 +49,8 @@ internal object ArtworkColorExtractor {
         defaultVibrant: Color = StageTealFallback,
         defaultDarkMuted: Color = StageDeepBlueFallback
     ): ExtractedArtworkPalette {
-        val cleanKey = cacheKey?.trim().orEmpty()
+        val rawKey = cacheKey?.trim().orEmpty()
+        val cleanKey = if (rawKey.isNotBlank()) AaxionUrlBuilder.canonicalImageCacheKey(rawKey).ifBlank { rawKey } else ""
         if (cleanKey.isNotBlank()) {
             paletteCache[cleanKey]?.let { return it }
         }

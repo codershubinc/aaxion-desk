@@ -26,12 +26,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,17 +49,19 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.codershubinc.aaxion_desk.core.media.music.OfflineBatchDownloadState
 import com.codershubinc.aaxion_desk.ui.components.AaxionBrandArtwork
 import com.codershubinc.aaxion_desk.ui.components.AaxionBrandIconAsset
 import com.codershubinc.aaxion_desk.ui.components.AaxionTooltip
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
-import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusCard
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_desk.ui.theme.GlassHairline
@@ -78,10 +83,14 @@ fun MusicHeaderActions(
     subtitleSummary: String,
     searchQuery: String,
     viewMode: MusicLibraryViewMode,
+    cachedCount: Int = 0,
+    batchDownloadState: OfflineBatchDownloadState = OfflineBatchDownloadState(),
+    accentColor: Color = AaxionTheme.accent,
     onSearchQueryChange: (String) -> Unit,
     onViewModeChange: (MusicLibraryViewMode) -> Unit,
     onShuffleAll: () -> Unit,
     onPlayAll: () -> Unit,
+    onDownloadAllOffline: (() -> Unit)? = null,
     onRefresh: () -> Unit,
     onAddTrack: (() -> Unit)? = null,
     onOpenStats: (() -> Unit)? = null,
@@ -100,7 +109,7 @@ fun MusicHeaderActions(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (onExitMusicMode != null) {
-                ExitMusicModePill(onClick = onExitMusicMode)
+                ExitMusicModePill(accentColor = accentColor, onClick = onExitMusicMode)
 
                 AaxionBrandArtwork(
                     asset = AaxionBrandIconAsset.MUSIC_LOGO,
@@ -142,6 +151,7 @@ fun MusicHeaderActions(
         ) {
             CompactLibrarySearchField(
                 value = searchQuery,
+                accentColor = accentColor,
                 onValueChange = onSearchQueryChange,
                 onFocusChanged = onSearchFocusChanged,
                 fieldWidth = if (onExitMusicMode != null) 168.dp else 220.dp
@@ -149,6 +159,7 @@ fun MusicHeaderActions(
 
             ShufflePrimaryPill(
                 text = if (trackCount > 0) "Shuffle ($trackCount)" else "Shuffle",
+                accentColor = accentColor,
                 onClick = onShuffleAll
             )
 
@@ -157,6 +168,16 @@ fun MusicHeaderActions(
                 icon = Icons.Default.PlayArrow,
                 onClick = onPlayAll
             )
+
+            if (onDownloadAllOffline != null && trackCount > 0) {
+                OfflineBatchPill(
+                    cachedCount = cachedCount,
+                    totalCount = trackCount,
+                    batchState = batchDownloadState,
+                    accentColor = accentColor,
+                    onClick = onDownloadAllOffline
+                )
+            }
 
             if (onAddTrack != null) {
                 SecondaryToolbarPill(
@@ -182,6 +203,7 @@ fun MusicHeaderActions(
 
             ViewModeSegmentedToggle(
                 viewMode = viewMode,
+                accentColor = accentColor,
                 onViewModeChange = onViewModeChange
             )
         }
@@ -189,7 +211,84 @@ fun MusicHeaderActions(
 }
 
 @Composable
-private fun ExitMusicModePill(onClick: () -> Unit) {
+private fun OfflineBatchPill(
+    cachedCount: Int,
+    totalCount: Int,
+    batchState: OfflineBatchDownloadState,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    val allCached = cachedCount >= totalCount && totalCount > 0
+    val hoverSource = remember { MutableInteractionSource() }
+    val isHovered by hoverSource.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(CornerRadiusCard)
+
+    val label = when {
+        batchState.isRunning -> "Caching ${batchState.completed}/${batchState.total}"
+        allCached -> "Offline ($cachedCount)"
+        cachedCount > 0 -> "Save Offline ($cachedCount/$totalCount)"
+        else -> "Save Offline"
+    }
+    val tooltip = when {
+        batchState.isRunning -> "Click to cancel offline caching"
+        allCached -> "All tracks & artwork saved offline"
+        else -> "Download library locally for instant 0ms & offline playback"
+    }
+
+    AaxionTooltip(text = tooltip) {
+        Surface(
+            onClick = onClick,
+            shape = shape,
+            color = when {
+                allCached || batchState.isRunning -> accentColor.copy(alpha = if (isHovered) 0.18f else 0.11f)
+                isHovered -> Color.White.copy(alpha = 0.12f)
+                else -> Color.White.copy(alpha = 0.06f)
+            },
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (allCached || batchState.isRunning) accentColor.copy(alpha = 0.36f) else GlassTonalBorder
+            ),
+            modifier = Modifier
+                .height(36.dp)
+                .hoverable(hoverSource)
+                .pointerHand()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(horizontal = 10.dp)
+            ) {
+                if (batchState.isRunning) {
+                    CircularProgressIndicator(
+                        color = accentColor,
+                        strokeWidth = 1.8.dp,
+                        modifier = Modifier.size(13.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (allCached) Icons.Default.CloudDone else Icons.Default.CloudDownload,
+                        contentDescription = label,
+                        tint = if (allCached) accentColor else TextPrimary.copy(alpha = 0.88f),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                Text(
+                    text = label,
+                    color = if (allCached || batchState.isRunning) accentColor else TextPrimary,
+                    fontSize = 11.5.sp,
+                    fontFamily = ModernSans,
+                    fontWeight = if (allCached) FontWeight.SemiBold else FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExitMusicModePill(
+    accentColor: Color,
+    onClick: () -> Unit
+) {
     val hoverSource = remember { MutableInteractionSource() }
     val isHovered by hoverSource.collectIsHoveredAsState()
     val shape = RoundedCornerShape(CornerRadiusCard)
@@ -199,7 +298,7 @@ private fun ExitMusicModePill(onClick: () -> Unit) {
             onClick = onClick,
             shape = shape,
             color = Color.White.copy(alpha = if (isHovered) 0.12f else 0.06f),
-            border = BorderStroke(1.dp, if (isHovered) AccentEmerald.copy(alpha = 0.42f) else GlassTonalBorder),
+            border = BorderStroke(1.dp, if (isHovered) accentColor.copy(alpha = 0.42f) else GlassTonalBorder),
             modifier = Modifier
                 .height(36.dp)
                 .hoverable(hoverSource)
@@ -213,7 +312,7 @@ private fun ExitMusicModePill(onClick: () -> Unit) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Exit Music Mode",
-                    tint = if (isHovered) AccentEmerald else TextPrimary.copy(alpha = 0.88f),
+                    tint = if (isHovered) accentColor else TextPrimary.copy(alpha = 0.88f),
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
@@ -231,6 +330,7 @@ private fun ExitMusicModePill(onClick: () -> Unit) {
 @Composable
 private fun CompactLibrarySearchField(
     value: String,
+    accentColor: Color,
     onValueChange: (String) -> Unit,
     onFocusChanged: (Boolean) -> Unit,
     fieldWidth: androidx.compose.ui.unit.Dp = 230.dp
@@ -267,7 +367,7 @@ private fun CompactLibrarySearchField(
                 onValueChange = onValueChange,
                 singleLine = true,
                 textStyle = TextStyle(color = TextPrimary, fontSize = 12.sp, fontFamily = ModernSans),
-                cursorBrush = SolidColor(AccentEmerald),
+                cursorBrush = SolidColor(accentColor),
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { onFocusChanged(it.isFocused) }
@@ -290,11 +390,13 @@ private fun CompactLibrarySearchField(
 @Composable
 private fun ShufflePrimaryPill(
     text: String,
+    accentColor: Color,
     onClick: () -> Unit
 ) {
     val hoverSource = remember { MutableInteractionSource() }
     val isHovered by hoverSource.collectIsHoveredAsState()
     val shape = RoundedCornerShape(CornerRadiusCard)
+    val onAccent = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
 
     Box(
         modifier = Modifier
@@ -303,7 +405,7 @@ private fun ShufflePrimaryPill(
                 val glowAlpha = if (isHovered) 0.35f else 0.16f
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(AccentEmerald.copy(alpha = glowAlpha), Color.Transparent),
+                        colors = listOf(accentColor.copy(alpha = glowAlpha), Color.Transparent),
                         center = center,
                         radius = size.maxDimension * 0.72f
                     ),
@@ -312,7 +414,7 @@ private fun ShufflePrimaryPill(
             }
             .clip(shape)
             .hoverable(hoverSource)
-            .background(AccentEmerald)
+            .background(accentColor)
             .pointerHand()
             .clickable(interactionSource = hoverSource, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp),
@@ -325,13 +427,13 @@ private fun ShufflePrimaryPill(
             Icon(
                 imageVector = Icons.Default.Shuffle,
                 contentDescription = null,
-                tint = Color.Black,
+                tint = onAccent,
                 modifier = Modifier.size(14.dp)
             )
             Text(
                 text = text,
                 style = TextStyle(
-                    color = Color.Black,
+                    color = onAccent,
                     fontSize = 11.5.sp,
                     fontFamily = ModernSans,
                     fontWeight = FontWeight.SemiBold,
@@ -387,6 +489,7 @@ internal fun SecondaryToolbarPill(
 @Composable
 private fun ViewModeSegmentedToggle(
     viewMode: MusicLibraryViewMode,
+    accentColor: Color,
     onViewModeChange: (MusicLibraryViewMode) -> Unit
 ) {
     val shape = RoundedCornerShape(CornerRadiusCard)
@@ -405,6 +508,7 @@ private fun ViewModeSegmentedToggle(
             contentDescription = "Grid view",
             tooltip = "Cover grid view",
             selected = viewMode == MusicLibraryViewMode.GRID,
+            accentColor = accentColor,
             onClick = { onViewModeChange(MusicLibraryViewMode.GRID) }
         )
         SegmentButton(
@@ -412,6 +516,7 @@ private fun ViewModeSegmentedToggle(
             contentDescription = "List view",
             tooltip = "Table list view",
             selected = viewMode == MusicLibraryViewMode.LIST,
+            accentColor = accentColor,
             onClick = { onViewModeChange(MusicLibraryViewMode.LIST) }
         )
     }
@@ -423,6 +528,7 @@ private fun SegmentButton(
     contentDescription: String,
     tooltip: String,
     selected: Boolean,
+    accentColor: Color,
     onClick: () -> Unit
 ) {
     AaxionTooltip(text = tooltip) {
@@ -430,7 +536,7 @@ private fun SegmentButton(
             modifier = Modifier
                 .size(width = 30.dp, height = 28.dp)
                 .clip(RoundedCornerShape(CornerRadiusCard))
-                .background(if (selected) AccentEmerald.copy(alpha = 0.18f) else Color.Transparent)
+                .background(if (selected) accentColor.copy(alpha = 0.18f) else Color.Transparent)
                 .pointerHand()
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
@@ -438,7 +544,7 @@ private fun SegmentButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (selected) AccentEmerald else TextSecondary,
+                tint = if (selected) accentColor else TextSecondary,
                 modifier = Modifier.size(15.dp)
             )
         }

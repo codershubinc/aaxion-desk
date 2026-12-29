@@ -104,6 +104,7 @@ internal fun LowerSymmetricStage(
             bars = bars,
             rawPath = state.rawPath,
             durationMs = state.durationMs,
+            bufferedFraction = state.bufferedFraction,
             positionMsProvider = positionMsProvider,
             dragFractionProvider = dragFractionProvider,
             enabled = state.durationMs > 0L,
@@ -204,6 +205,7 @@ internal fun SymmetricWaveformScrubberCanvas(
     bars: List<Float>,
     rawPath: String,
     durationMs: Long,
+    bufferedFraction: Float = 0f,
     positionMsProvider: () -> Long,
     dragFractionProvider: () -> Float?,
     enabled: Boolean,
@@ -321,6 +323,7 @@ internal fun SymmetricWaveformScrubberCanvas(
                     val minBarH = 3.5.dp.toPx()
                     val cornerPx = CornerRadius(barWidthPx / 2f, barWidthPx / 2f)
                     val unplayedBarColor = Color.White.copy(alpha = 0.16f)
+                    val bufferedBarColor = Color.White.copy(alpha = 0.42f)
                     val haloColor = primaryAccent.copy(alpha = 0.28f)
                     val haloRadiusPx = haloRadiusDp.toPx()
                     val thumbRadiusPx = thumbRadiusDp.toPx()
@@ -340,12 +343,16 @@ internal fun SymmetricWaveformScrubberCanvas(
 
                     onDrawBehind {
                         val frac = (dragFractionProvider() ?: seekAnim.value).coerceIn(0f, 1f)
+                        val clampedBuffered = bufferedFraction.coerceIn(frac, 1f)
                         val thumbX = size.width * frac
+                        val bufferX = size.width * clampedBuffered
                         for (i in 0 until visibleCount) {
                             val x = barXs[i]
+                            val barMidX = x + barWidthPx / 2f
                             val barSweep = ((thumbX - (x - barWidthPx)) / (barWidthPx * 2f)).coerceIn(0f, 1f)
+                            val baseColor = if (barMidX <= bufferX) bufferedBarColor else unplayedBarColor
                             drawRoundRect(
-                                color = lerp(unplayedBarColor, primaryAccent, barSweep),
+                                color = lerp(baseColor, primaryAccent, barSweep),
                                 topLeft = Offset(x, barTops[i]),
                                 size = barSizes[i],
                                 cornerRadius = cornerPx

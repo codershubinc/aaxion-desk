@@ -72,7 +72,7 @@ import com.codershubinc.aaxion_desk.ui.components.AaxionTooltip
 import com.codershubinc.aaxion_desk.ui.components.RemoteImage
 import com.codershubinc.aaxion_desk.ui.components.loadRemoteImageBitmap
 import com.codershubinc.aaxion_desk.ui.components.pointerHand
-import com.codershubinc.aaxion_desk.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_desk.ui.theme.AaxionTheme
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusMedium
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_desk.ui.theme.CornerRadiusSmall
@@ -95,17 +95,18 @@ fun MusicMiniPlayerIsland(
     onOpenImmersive: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeAccent = AaxionTheme.accent
     val paletteKey = musicState.artworkUrl?.takeIf { it.isNotBlank() } ?: musicState.rawPath
-    var extractedPalette by remember(paletteKey) {
+    var extractedPalette by remember(paletteKey, themeAccent) {
         mutableStateOf(
             ArtworkColorExtractor.getCachedPalette(paletteKey) ?: ExtractedArtworkPalette(
-                dominantColor = AccentEmerald,
+                dominantColor = themeAccent,
                 vibrantColor = StageSkyTealFallback,
                 darkMutedColor = StageDeepBlueFallback
             )
         )
     }
-    LaunchedEffect(paletteKey) {
+    LaunchedEffect(paletteKey, themeAccent) {
         ArtworkColorExtractor.getCachedPalette(paletteKey)?.let { cached ->
             extractedPalette = cached
             return@LaunchedEffect
@@ -114,7 +115,7 @@ fun MusicMiniPlayerIsland(
         extractedPalette = ArtworkColorExtractor.extractFromBitmap(
             bitmap = bitmap,
             cacheKey = paletteKey,
-            defaultDominant = AccentEmerald,
+            defaultDominant = themeAccent,
             defaultVibrant = StageSkyTealFallback,
             defaultDarkMuted = StageDeepBlueFallback
         )
@@ -352,6 +353,7 @@ fun MusicMiniPlayerIsland(
                     )
                     SlimSeekBar(
                         fraction = activeFraction,
+                        bufferedFraction = musicState.bufferedFraction,
                         enabled = musicState.durationMs > 0L,
                         activeColor = islandAccent,
                         onPreviewFraction = { frac -> dragSeekFraction = frac },
@@ -526,6 +528,7 @@ internal fun IslandIconButton(
 @Composable
 internal fun SlimSeekBar(
     fraction: Float,
+    bufferedFraction: Float = 0f,
     enabled: Boolean,
     activeColor: Color,
     onPreviewFraction: (Float) -> Unit,
@@ -565,9 +568,11 @@ internal fun SlimSeekBar(
             }
     ) {
         val clamped = fraction.coerceIn(0f, 1f)
+        val clampedBuffered = bufferedFraction.coerceIn(clamped, 1f)
         val trackHeight = 3.5.dp.toPx()
         val cy = size.height / 2f
         val radius = trackHeight / 2f
+        val bufferedWidth = size.width * clampedBuffered
         val fillWidth = size.width * clamped
 
         drawRoundRect(
@@ -576,6 +581,14 @@ internal fun SlimSeekBar(
             size = Size(size.width, trackHeight),
             cornerRadius = CornerRadius(radius, radius)
         )
+        if (bufferedWidth > fillWidth) {
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.34f),
+                topLeft = Offset(0f, cy - radius),
+                size = Size(bufferedWidth, trackHeight),
+                cornerRadius = CornerRadius(radius, radius)
+            )
+        }
         if (fillWidth > 0f) {
             drawRoundRect(
                 color = activeColor,

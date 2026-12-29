@@ -52,6 +52,21 @@ class DriveViewModel(
     private var gridColumnCount: Int = 1
     private var fetchJob: Job? = null
     private var initializedForUri: String? = null
+    private val dirCacheLock = Any()
+    private val directoryCache = object : LinkedHashMap<String, CachedDirectoryListing>(48, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedDirectoryListing>?): Boolean =
+            size > MAX_DIR_CACHE_ENTRIES
+    }
+
+    private data class CachedDirectoryListing(
+        val files: List<FileItem>,
+        val fetchedAtMs: Long
+    )
+
+    companion object {
+        private const val MAX_DIR_CACHE_ENTRIES = 48
+        private const val DIR_CACHE_TTL_MS = 60_000L
+    }
 
     init {
         scope.launch {
@@ -61,7 +76,9 @@ class DriveViewModel(
         }
         scope.launch {
             uploadManager.uploadCompletedEvents.collect { completed ->
-                if (DrivePathHelper.normalizePath(completed.targetDir) == DrivePathHelper.normalizePath(_uiState.value.currentPath)) {
+                val targetNormalized = DrivePathHelper.normalizePath(completed.targetDir)
+                synchronized(dirCacheLock) { directoryCache.remove(targetNormalized) }
+                if (targetNormalized == DrivePathHelper.normalizePath(_uiState.value.currentPath)) {
                     refresh()
                 }
             }
@@ -80,6 +97,7 @@ class DriveViewModel(
         initializedForUri = null
         backStack.clear()
         forwardStack.clear()
+        synchronized(dirCacheLock) { directoryCache.clear() }
         selectionAnchorPath = null
         _storageInfo.value = null
         _isStorageLoading.value = false
@@ -125,41 +143,74 @@ class DriveViewModel(
     }
 
     fun refresh() {
-        fetchFiles(_uiState.value.currentPath)
+        fetchFiles(_uiState.value.currentPath, forceRefresh = true)
         refreshStorage()
     }
 
-    fun fetchFiles(path: String) {
+    fun fetchFiles(path: String, forceRefresh: Boolean = false) {
         val serverUri = tokenManager.getServerUri().orEmpty()
         if (serverUri.isBlank()) return
         val normalized = DrivePathHelper.normalizePath(path)
 
+        val cachedListing = if (forceRefresh) {
+            null
+        } else {
+            synchronized(dirCacheLock) { directoryCache[normalized] }
+        }
+        val isCacheFresh = cachedListing != null && (System.currentTimeMillis() - cachedListing.fetchedAtMs) in 0L until DIR_CACHE_TTL_MS
+
         fetchJob?.cancel()
-        fetchJob = scope.launch {
-            _uiState.update {
-                val directoryChanged = it.currentPath != normalized
-                if (directoryChanged) {
-                    selectionAnchorPath = null
-                }
-                val resolvedType = mediaDirectoryManager.resolveDirectoryType(normalized)
-                it.copy(
-                    currentPath = normalized,
-                    isLoading = true,
-                    errorMessage = null,
-                    currentDirectoryMediaType = resolvedType,
-                    canGoBack = canNavigateBack(normalized),
-                    canGoForward = forwardStack.isNotEmpty(),
-                    canNavigateUp = DrivePathHelper.canNavigateUp(normalized),
-                    selectedPaths = if (directoryChanged) emptySet() else it.selectedPaths,
-                    selectionFocusPath = if (directoryChanged) null else it.selectionFocusPath,
-                    isMultiSelectActive = if (directoryChanged) false else it.isMultiSelectActive
-                )
+        _uiState.update { state ->
+            val directoryChanged = state.currentPath != normalized
+            if (directoryChanged) {
+                selectionAnchorPath = null
             }
+            val resolvedType = mediaDirectoryManager.resolveDirectoryType(normalized)
+            val baseFiles = cachedListing?.files ?: if (directoryChanged) emptyList() else state.files
+            val updated = state.copy(
+                currentPath = normalized,
+                files = baseFiles,
+                isLoading = cachedListing == null,
+                errorMessage = null,
+                currentDirectoryMediaType = resolvedType,
+                canGoBack = canNavigateBack(normalized),
+                canGoForward = forwardStack.isNotEmpty(),
+                canNavigateUp = DrivePathHelper.canNavigateUp(normalized),
+                selectedPaths = if (directoryChanged) emptySet() else state.selectedPaths,
+                selectionFocusPath = if (directoryChanged) null else state.selectionFocusPath,
+                isMultiSelectActive = if (directoryChanged) false else state.isMultiSelectActive
+            )
+            if (cachedListing != null) {
+                val filtered = applyFilterAndSort(updated)
+                val visiblePaths = filtered.mapTo(HashSet()) { it.rawPath }
+                updated.copy(
+                    filteredFiles = filtered,
+                    selectedPaths = updated.selectedPaths.filterTo(LinkedHashSet()) { it in visiblePaths },
+                    selectionFocusPath = updated.selectionFocusPath?.takeIf { it in visiblePaths }
+                )
+            } else {
+                updated
+            }
+        }
+
+        if (isCacheFresh) {
+            val resolvedType = _uiState.value.currentDirectoryMediaType
+            val cachedFiles = cachedListing?.files.orEmpty()
+            if (resolvedType != DirectoryMediaType.NONE && cachedFiles.isNotEmpty()) {
+                scope.launch { omdbClient.syncDirectory(cachedFiles, resolvedType) }
+            }
+            return
+        }
+
+        fetchJob = scope.launch {
             try {
                 val token = tokenManager.getAccessToken().orEmpty()
                 val res = Fetcher.getInstance().getService(serverUri).listFiles(normalized, "Bearer $token")
                 if (res.isSuccessful) {
                     val raw = res.body().orEmpty()
+                    synchronized(dirCacheLock) {
+                        directoryCache[normalized] = CachedDirectoryListing(files = raw, fetchedAtMs = System.currentTimeMillis())
+                    }
                     val resolvedType = mediaDirectoryManager.resolveDirectoryType(normalized)
                     _uiState.update { state ->
                         val updated = state.copy(
@@ -508,7 +559,8 @@ class DriveViewModel(
         return try {
             val res = Fetcher.getInstance().getService(serverUri).createDirectory(target, "Bearer $token")
             if (res.isSuccessful || res.code() == 201) {
-                fetchFiles(curr)
+                synchronized(dirCacheLock) { directoryCache.remove(DrivePathHelper.normalizePath(curr)) }
+                fetchFiles(curr, forceRefresh = true)
                 true
             } else {
                 false

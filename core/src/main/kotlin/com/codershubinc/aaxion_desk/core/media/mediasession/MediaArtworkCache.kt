@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_desk.core.media.mediasession
 
 import com.codershubinc.aaxion_desk.core.data.DesktopAppPaths
+import com.codershubinc.aaxion_desk.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_desk.core.network.AuthInterceptor
 import com.codershubinc.aaxion_desk.core.network.HttpClientFactory
 import okhttp3.Request
@@ -31,20 +32,21 @@ class MediaArtworkCache(
         val clean = url.trim()
         if (clean.isBlank()) return null
         if (clean.startsWith("file://", ignoreCase = true)) return clean
-        memoryCache[clean]?.let { return it }
+        val canonicalKey = AaxionUrlBuilder.canonicalImageCacheKey(clean).ifBlank { clean }
+        memoryCache[canonicalKey]?.let { return it }
 
-        val croppedFile = resolveCroppedFile(clean)
+        val croppedFile = resolveCroppedFile(canonicalKey)
         if (Files.exists(croppedFile) && runCatching { Files.size(croppedFile) > 0L }.getOrDefault(false)) {
             val uri = croppedFile.toUri().toString()
-            memoryCache[clean] = uri
+            memoryCache[canonicalKey] = uri
             return uri
         }
 
         for (ext in listOf("jpg", "png", "webp", "gif")) {
-            val fallback = resolveRawFallbackFile(clean, ext)
+            val fallback = resolveRawFallbackFile(canonicalKey, ext)
             if (Files.exists(fallback) && runCatching { Files.size(fallback) > 0L }.getOrDefault(false)) {
                 val uri = fallback.toUri().toString()
-                memoryCache[clean] = uri
+                memoryCache[canonicalKey] = uri
                 return uri
             }
         }
@@ -55,25 +57,26 @@ class MediaArtworkCache(
         getCachedFileUri(url)?.let { return it }
         val clean = url.trim()
         if (clean.isBlank() || clean == "N/A" || clean == "NOT_FOUND") return null
+        val canonicalKey = AaxionUrlBuilder.canonicalImageCacheKey(clean).ifBlank { clean }
 
-        inFlightFetches[clean]?.let { existing ->
+        inFlightFetches[canonicalKey]?.let { existing ->
             return runCatching { existing.get() }.getOrNull()
         }
         val future = CompletableFuture<String?>()
-        val race = inFlightFetches.putIfAbsent(clean, future)
+        val race = inFlightFetches.putIfAbsent(canonicalKey, future)
         if (race != null) {
             return runCatching { race.get() }.getOrNull()
         }
 
         return try {
-            val resolved = fetchCropAndPersist(clean)
+            val resolved = fetchCropAndPersist(clean, canonicalKey)
             future.complete(resolved)
             resolved
         } catch (t: Throwable) {
             future.complete(null)
             null
         } finally {
-            inFlightFetches.remove(clean, future)
+            inFlightFetches.remove(canonicalKey, future)
         }
     }
 
@@ -84,8 +87,9 @@ class MediaArtworkCache(
     fun getOrFetchCroppedJpegBytes(url: String): ByteArray? {
         val clean = url.trim()
         if (clean.isBlank() || clean == "N/A" || clean == "NOT_FOUND") return null
+        val canonicalKey = AaxionUrlBuilder.canonicalImageCacheKey(clean).ifBlank { clean }
 
-        val croppedFile = resolveCroppedFile(clean)
+        val croppedFile = resolveCroppedFile(canonicalKey)
         if (Files.exists(croppedFile) && runCatching { Files.size(croppedFile) > 0L }.getOrDefault(false)) {
             return runCatching { Files.readAllBytes(croppedFile) }.getOrNull()
         }
@@ -98,7 +102,7 @@ class MediaArtworkCache(
         }
     }
 
-    private fun fetchCropAndPersist(cleanUrl: String): String? {
+    private fun fetchCropAndPersist(cleanUrl: String, canonicalKey: String): String? {
         getCachedFileUri(cleanUrl)?.let { return it }
 
         var contentType = ""
@@ -128,15 +132,26 @@ class MediaArtworkCache(
         )
 
         val target = if (croppedJpeg != null && croppedJpeg.isNotEmpty()) {
-            resolveCroppedFile(cleanUrl).also { Files.write(it, croppedJpeg) }
+            resolveCroppedFile(canonicalKey).also { Files.write(it, croppedJpeg) }
         } else {
             val ext = detectExtension(rawBytes, contentType)
-            resolveRawFallbackFile(cleanUrl, ext).also { Files.write(it, rawBytes) }
+            resolveRawFallbackFile(canonicalKey, ext).also { Files.write(it, rawBytes) }
         }
 
         val uri = target.toUri().toString()
-        memoryCache[cleanUrl] = uri
+        memoryCache[canonicalKey] = uri
         return uri
+    }
+
+    fun clearCache() {
+        memoryCache.clear()
+        runCatching {
+            if (Files.exists(cacheDir)) {
+                Files.list(cacheDir).use { stream ->
+                    stream.filter { Files.isRegularFile(it) }.forEach { runCatching { Files.deleteIfExists(it) } }
+                }
+            }
+        }
     }
 
     private fun detectExtension(bytes: ByteArray, contentType: String): String {

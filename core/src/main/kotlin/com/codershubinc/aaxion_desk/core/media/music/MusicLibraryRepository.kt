@@ -1,9 +1,14 @@
 package com.codershubinc.aaxion_desk.core.media.music
 
+import com.codershubinc.aaxion_desk.core.data.DesktopAppPaths
 import com.codershubinc.aaxion_desk.core.model.MusicTrack
 import com.codershubinc.aaxion_desk.core.model.UpdateTrackRequest
 import com.codershubinc.aaxion_desk.core.network.ApiService
 import com.codershubinc.aaxion_desk.core.network.Fetcher
+import com.google.gson.Gson
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,15 +21,23 @@ data class MusicLibrarySnapshot(
     val tracks: List<MusicTrack> = emptyList(),
     val isLoading: Boolean = false,
     val isAddingTrack: Boolean = false,
+    val isOfflineFallback: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
     val lastServerUri: String = "",
     val lastFetchedAtMs: Long = 0L
 )
 
+private data class PersistedMusicLibraryCache(
+    val serverUri: String = "",
+    val tracks: List<MusicTrack> = emptyList(),
+    val savedAtMs: Long = 0L
+)
+
 /**
  * Application-scoped repository holding the global in-memory Music Library snapshot across
- * tab navigation and screen lifecycle boundaries, with TTL freshness caching and mutex-guarded
+ * tab navigation and screen lifecycle boundaries, with TTL freshness caching, optional disk
+ * persistence for instant cold launch, offline cached-track fallback, and mutex-guarded
  * network deduplication.
  */
 class MusicLibraryRepository(
@@ -32,12 +45,19 @@ class MusicLibraryRepository(
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val serviceProvider: (String) -> ApiService = { serverUri ->
         Fetcher.getInstance().getService(serverUri)
-    }
+    },
+    private val cacheDir: Path? = null
 ) {
+    private val gson = Gson()
+    private val cacheFile: Path? = cacheDir?.resolve("music_library_cache.json")
     private val _snapshot = MutableStateFlow(MusicLibrarySnapshot())
     val snapshot: StateFlow<MusicLibrarySnapshot> = _snapshot.asStateFlow()
 
     private val fetchMutex = Mutex()
+
+    init {
+        loadFromDiskCache()
+    }
 
     fun isCacheFreshFor(
         serverUri: String,
@@ -79,15 +99,19 @@ class MusicLibraryRepository(
             try {
                 val res = serviceProvider(cleanUri).getMusicTracks("Bearer $token")
                 if (res.isSuccessful) {
+                    val loadedTracks = res.body().orEmpty()
+                    val now = clockMs()
                     _snapshot.update { snap ->
                         snap.copy(
-                            tracks = res.body().orEmpty(),
+                            tracks = loadedTracks,
                             isLoading = false,
+                            isOfflineFallback = false,
                             errorMessage = null,
                             lastServerUri = cleanUri,
-                            lastFetchedAtMs = clockMs()
+                            lastFetchedAtMs = now
                         )
                     }
+                    persistToDiskCache(cleanUri, loadedTracks, now)
                 } else {
                     _snapshot.update { snap ->
                         snap.copy(
@@ -184,6 +208,22 @@ class MusicLibraryRepository(
         return _snapshot.value.tracks.firstOrNull { it.id == trackId }
     }
 
+    fun activateOfflineFallback(offlineTracks: List<MusicTrack>) {
+        if (offlineTracks.isEmpty()) return
+        _snapshot.update { snap ->
+            if (snap.tracks.isEmpty() || snap.isOfflineFallback) {
+                snap.copy(
+                    tracks = offlineTracks,
+                    isLoading = false,
+                    isOfflineFallback = true,
+                    errorMessage = null
+                )
+            } else {
+                snap
+            }
+        }
+    }
+
     fun updateTrackSubsPath(trackId: Long, subsPath: String) {
         if (subsPath.isBlank()) return
         _snapshot.update { snap ->
@@ -197,11 +237,43 @@ class MusicLibraryRepository(
 
     fun clear() {
         _snapshot.value = MusicLibrarySnapshot()
+        cacheFile?.let { file -> runCatching { Files.deleteIfExists(file) } }
+    }
+
+    private fun loadFromDiskCache() {
+        val file = cacheFile ?: return
+        if (!Files.exists(file)) return
+        val parsed = runCatching {
+            gson.fromJson(Files.readString(file), PersistedMusicLibraryCache::class.java)
+        }.getOrNull() ?: return
+        if (parsed.tracks.isNotEmpty() && parsed.serverUri.isNotBlank()) {
+            _snapshot.value = MusicLibrarySnapshot(
+                tracks = parsed.tracks,
+                lastServerUri = parsed.serverUri,
+                lastFetchedAtMs = 0L // Stale on cold start so fresh server list loads in background
+            )
+        }
+    }
+
+    private fun persistToDiskCache(serverUri: String, tracks: List<MusicTrack>, savedAtMs: Long) {
+        val file = cacheFile ?: return
+        runCatching {
+            file.parent?.let { Files.createDirectories(it) }
+            val tmp = file.resolveSibling("${file.fileName}.tmp")
+            Files.writeString(tmp, gson.toJson(PersistedMusicLibraryCache(serverUri, tracks, savedAtMs)))
+            try {
+                Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: Exception) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
     }
 
     companion object {
         const val DEFAULT_STALE_TTL_MS = 120_000L
 
-        val instance: MusicLibraryRepository by lazy { MusicLibraryRepository() }
+        val instance: MusicLibraryRepository by lazy {
+            MusicLibraryRepository(cacheDir = DesktopAppPaths.cacheDir)
+        }
     }
 }

@@ -42,6 +42,7 @@ data class MusicPlayerState(
     val queueLabel: String = "Music Queue",
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
+    val bufferedFraction: Float = 0f,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val isEnded: Boolean = false,

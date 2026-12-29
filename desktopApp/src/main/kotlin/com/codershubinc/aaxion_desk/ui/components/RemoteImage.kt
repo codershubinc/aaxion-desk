@@ -14,8 +14,11 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.codershubinc.aaxion_desk.core.data.DesktopAppPaths
 import com.codershubinc.aaxion_desk.core.data.PosterCacheManager
+import com.codershubinc.aaxion_desk.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_desk.core.network.AuthInterceptor
 import com.codershubinc.aaxion_desk.core.network.HttpClientFactory
+import java.net.URI
+import java.nio.file.Path
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -243,12 +246,13 @@ internal object ImageBitmapMemoryCache {
     private var totalBytes: Long = 0L
 
     fun getBestAvailable(cleanUrl: String, requestedBucket: Int): ImageBitmap? = synchronized(lock) {
-        map["$cleanUrl#$requestedBucket"]?.bitmap?.let { return@synchronized it }
+        val stableKey = AaxionUrlBuilder.canonicalImageCacheKey(cleanUrl).ifBlank { cleanUrl }
+        map["$stableKey#$requestedBucket"]?.bitmap?.let { return@synchronized it }
         if (requestedBucket <= 160) {
-            map["$cleanUrl#320"]?.bitmap?.let { return@synchronized it }
+            map["$stableKey#320"]?.bitmap?.let { return@synchronized it }
         }
         if (requestedBucket <= 320) {
-            map["$cleanUrl#512"]?.bitmap?.let { return@synchronized it }
+            map["$stableKey#512"]?.bitmap?.let { return@synchronized it }
         }
         null
     }
@@ -259,7 +263,8 @@ internal object ImageBitmapMemoryCache {
             // Do not cache giant single images that would evict the entire LRU working set.
             return
         }
-        val key = "$cleanUrl#$bucket"
+        val stableKey = AaxionUrlBuilder.canonicalImageCacheKey(cleanUrl).ifBlank { cleanUrl }
+        val key = "$stableKey#$bucket"
         synchronized(lock) {
             map.remove(key)?.let { prev -> totalBytes -= prev.byteCount }
             map[key] = CachedEntry(bitmap = bitmap, byteCount = bytes)
@@ -286,7 +291,7 @@ private val inFlightBitmapLoads = ConcurrentHashMap<String, CompletableDeferred<
 
 internal suspend fun loadRemoteImageBitmap(
     url: String?,
-    posterCache: PosterCacheManager? = null,
+    posterCache: PosterCacheManager? = PosterCacheManager.shared,
     svgMaxSizePx: Int = 320
 ): ImageBitmap? {
     val cleanUrl = url?.trim().orEmpty()
@@ -296,7 +301,8 @@ internal suspend fun loadRemoteImageBitmap(
     val bucket = DesktopImageDecoder.normalizeDecodeBucket(svgMaxSizePx)
     ImageBitmapMemoryCache.getBestAvailable(cleanUrl, bucket)?.let { return it }
 
-    val cacheKey = "$cleanUrl#$bucket"
+    val stableKey = AaxionUrlBuilder.canonicalImageCacheKey(cleanUrl).ifBlank { cleanUrl }
+    val cacheKey = "$stableKey#$bucket"
     inFlightBitmapLoads[cacheKey]?.let { existing ->
         return existing.await()
     }
@@ -310,21 +316,30 @@ internal suspend fun loadRemoteImageBitmap(
         val decoded = withContext(Dispatchers.IO) {
             runCatching {
                 var contentType: String? = null
-                val bytes = if (posterCache != null) {
-                    posterCache.fetchOrGetPosterBytes(cleanUrl)
-                } else {
-                    val host = runCatching { java.net.URI(cleanUrl).host.orEmpty() }.getOrDefault("")
-                    val client = if (AuthInterceptor.isExternalHost(host)) {
-                        HttpClientFactory.baseClient
-                    } else {
-                        HttpClientFactory.apiClient
+                val bytes = when {
+                    cleanUrl.startsWith("file://", ignoreCase = true) -> {
+                        val filePath = runCatching { Path.of(URI(cleanUrl)) }.getOrNull()
+                        if (filePath != null && Files.exists(filePath)) Files.readAllBytes(filePath) else null
                     }
-                    client.newCall(Request.Builder().url(cleanUrl).get().build()).execute().use { res ->
-                        if (res.isSuccessful) {
-                            contentType = res.header("Content-Type")
-                            res.body?.bytes()
+                    !cleanUrl.startsWith("http://", ignoreCase = true) && !cleanUrl.startsWith("https://", ignoreCase = true) -> {
+                        val local = runCatching { Path.of(cleanUrl) }.getOrNull()
+                        if (local != null && Files.exists(local)) Files.readAllBytes(local) else null
+                    }
+                    posterCache != null -> posterCache.fetchOrGetPosterBytes(cleanUrl)
+                    else -> {
+                        val host = runCatching { URI(cleanUrl).host.orEmpty() }.getOrDefault("")
+                        val client = if (AuthInterceptor.isExternalHost(host)) {
+                            HttpClientFactory.baseClient
                         } else {
-                            null
+                            HttpClientFactory.apiClient
+                        }
+                        client.newCall(Request.Builder().url(cleanUrl).get().build()).execute().use { res ->
+                            if (res.isSuccessful) {
+                                contentType = res.header("Content-Type")
+                                res.body?.bytes()
+                            } else {
+                                null
+                            }
                         }
                     }
                 }
@@ -353,7 +368,8 @@ internal suspend fun loadRemoteImageBitmap(
 
 /**
  * Shared Compose Desktop async image loader using Skia + [HttpClientFactory].
- * Decodes raster & SVG assets bounded to [svgMaxSizePx] buckets and caches via [ImageBitmapMemoryCache].
+ * Decodes raster & SVG assets bounded to [svgMaxSizePx] buckets, disk-caches via [PosterCacheManager.shared],
+ * supports `file://` local offline artwork, and deduplicates across token refreshes.
  */
 @Composable
 fun RemoteImage(
@@ -361,7 +377,7 @@ fun RemoteImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
-    posterCache: PosterCacheManager? = null,
+    posterCache: PosterCacheManager? = PosterCacheManager.shared,
     svgMaxSizePx: Int = 320,
     onError: () -> Unit = {},
     onSuccess: () -> Unit = {},
@@ -375,7 +391,8 @@ fun RemoteImage(
     }
 
     val bucket = DesktopImageDecoder.normalizeDecodeBucket(svgMaxSizePx)
-    val cacheKey = "$cleanUrl#$bucket"
+    val stableKey = AaxionUrlBuilder.canonicalImageCacheKey(cleanUrl).ifBlank { cleanUrl }
+    val cacheKey = "$stableKey#$bucket"
     var bitmap by remember(cacheKey) { mutableStateOf(ImageBitmapMemoryCache.getBestAvailable(cleanUrl, bucket)) }
     var failed by remember(cacheKey) { mutableStateOf(false) }
 

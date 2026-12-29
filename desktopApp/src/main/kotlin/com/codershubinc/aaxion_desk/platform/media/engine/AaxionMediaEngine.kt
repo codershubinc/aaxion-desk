@@ -28,6 +28,7 @@ import uk.co.caprica.vlcj.player.embedded.videosurface.callback.BufferFormatCall
 import uk.co.caprica.vlcj.player.embedded.videosurface.callback.RenderCallback
 import uk.co.caprica.vlcj.player.embedded.videosurface.callback.format.RV32BufferFormat
 import java.nio.ByteBuffer
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 enum class MediaPlaybackOwner {
@@ -85,12 +86,18 @@ class AaxionMediaEngine {
 
     private val listeners = ConcurrentHashMap<MediaPlaybackOwner, SessionListener>()
 
+    private val initLock = Any()
     private var factory: MediaPlayerFactory? = null
     private var mediaPlayer: EmbeddedMediaPlayer? = null
     private var preMuteVolume: Int = 100
     private var videoWidth = 1280
     private var videoHeight = 720
     private var pendingFrameBytes: ByteArray? = null
+
+    /** Initializes LibVLC proactively on a background thread so first track start has zero plugin-scan delay. */
+    fun prewarm() {
+        ensureInitialized()
+    }
 
     fun registerListener(owner: MediaPlaybackOwner, listener: SessionListener) {
         listeners[owner] = listener
@@ -155,12 +162,20 @@ class AaxionMediaEngine {
         val mp = mediaPlayer ?: return false
 
         val isHttp = streamUrl.startsWith("http://") || streamUrl.startsWith("https://")
-        val mediaOptions = when {
-            owner == MediaPlaybackOwner.MUSIC && isHttp -> arrayOf(":network-caching=400", ":http-reconnect")
-            owner == MediaPlaybackOwner.MUSIC -> arrayOf(":network-caching=400")
-            isHttp -> arrayOf(":http-reconnect")
-            else -> emptyArray()
+        val isLoopback = streamUrl.startsWith("http://127.0.0.1:") || streamUrl.startsWith("http://localhost:")
+        val baseOptions = when {
+            owner == MediaPlaybackOwner.MUSIC && isLoopback -> listOf(":network-caching=150")
+            owner == MediaPlaybackOwner.MUSIC && isHttp -> listOf(":network-caching=400", ":http-reconnect")
+            owner == MediaPlaybackOwner.MUSIC -> listOf(":network-caching=400")
+            isHttp -> listOf(":http-reconnect")
+            else -> emptyList()
         }
+        val startOptions = if (startPositionMs > 0L) {
+            listOf(String.format(Locale.US, ":start-time=%.3f", startPositionMs / 1000.0))
+        } else {
+            emptyList()
+        }
+        val mediaOptions = (baseOptions + startOptions).toTypedArray()
 
         runCatching { mp.controls().stop() }
         var started = runCatching { mp.media().play(streamUrl, *mediaOptions) }.getOrDefault(false)
@@ -173,7 +188,7 @@ class AaxionMediaEngine {
 
         if (!started) return false
 
-        if (startPositionMs > 0L) {
+        if (startPositionMs > 0L && !isLoopback && owner != MediaPlaybackOwner.MUSIC) {
             delay(650L)
             if (_activeOwner.value == owner) {
                 runCatching { mp.controls().setTime(startPositionMs) }
@@ -390,7 +405,7 @@ class AaxionMediaEngine {
         )
     }
 
-    fun release() {
+    fun release() = synchronized(initLock) {
         runCatching { mediaPlayer?.controls()?.stop() }
         _videoFrame.value = null
         pendingFrameBytes = null
@@ -401,7 +416,7 @@ class AaxionMediaEngine {
         factory = null
     }
 
-    private fun ensureInitialized(): MediaPlayerFactory? {
+    private fun ensureInitialized(): MediaPlayerFactory? = synchronized(initLock) {
         if (factory != null && mediaPlayer != null) return factory
         return try {
             val opts = VlcOptionsHelper.buildOptions(enableHardwareAcceleration = true, isDebug = false)
