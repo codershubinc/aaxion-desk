@@ -19,8 +19,25 @@ data class AuthSession(
     @SerializedName("username") val username: String = "",
     @SerializedName("device_id") val deviceId: String = "",
     @SerializedName("device_name") val deviceName: String = "",
-    @SerializedName("last_refresh_ms") val lastRefreshMs: Long = 0L
-)
+    @SerializedName("last_refresh_ms") val lastRefreshMs: Long = 0L,
+    @SerializedName("session_id") val sessionId: String = "",
+    @SerializedName("user_id") val userId: Long = 0L,
+    @SerializedName("display_name") val displayName: String = "",
+    @SerializedName("email") val email: String = "",
+    @SerializedName("bio") val bio: String = "",
+    @SerializedName("role") val role: String = "user",
+    @SerializedName("scopes") val scopes: List<String> = emptyList(),
+    @SerializedName("avatar_url") val avatarUrl: String = "",
+    @SerializedName("artwork_url") val artworkUrl: String = ""
+) {
+    val isAdmin: Boolean
+        get() = role.equals("admin", ignoreCase = true) || "*" in scopes || "SYSTEM_ADMIN" in scopes
+
+    fun hasScope(scope: String): Boolean {
+        if (scopes.isEmpty()) return role.equals("admin", ignoreCase = true)
+        return "*" in scopes || "SYSTEM_ADMIN" in scopes || scope in scopes
+    }
+}
 
 /**
  * Persists and manages Aaxion Server authentication tokens on desktop under [DesktopAppPaths.configDir].
@@ -56,7 +73,14 @@ class TokenManager(
         accessToken: String,
         username: String = "",
         deviceInfo: DeviceInfo? = null,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        sessionId: String = "",
+        userId: Long = 0L,
+        displayName: String = "",
+        role: String = "user",
+        scopes: List<String> = emptyList(),
+        avatarUrl: String = "",
+        artworkUrl: String = ""
     ): AuthSession {
         val newSession = AuthSession(
             serverUri = serverUri.trim().trimEnd('/'),
@@ -65,13 +89,79 @@ class TokenManager(
             username = username.trim(),
             deviceId = deviceInfo?.id.orEmpty(),
             deviceName = deviceInfo?.name.orEmpty(),
-            lastRefreshMs = nowMs
+            lastRefreshMs = nowMs,
+            sessionId = sessionId.trim(),
+            userId = userId,
+            displayName = displayName.trim(),
+            role = role.ifBlank { "user" },
+            scopes = scopes,
+            avatarUrl = avatarUrl,
+            artworkUrl = artworkUrl
         )
         synchronized(lock) {
             writeToDisk(newSession)
             _session.value = newSession
         }
         return newSession
+    }
+
+    fun updateUserProfile(
+        userId: Long,
+        username: String,
+        displayName: String,
+        role: String,
+        scopes: List<String>,
+        avatarUrl: String,
+        artworkUrl: String,
+        sessionId: String = "",
+        email: String? = null,
+        bio: String? = null
+    ): Boolean {
+        synchronized(lock) {
+            val current = _session.value ?: return false
+            val updated = current.copy(
+                userId = if (userId > 0L) userId else current.userId,
+                username = username.ifBlank { current.username },
+                displayName = displayName.ifBlank { current.displayName },
+                email = email ?: current.email,
+                bio = bio ?: current.bio,
+                role = role.ifBlank { current.role },
+                scopes = scopes.ifEmpty { current.scopes },
+                avatarUrl = avatarUrl,
+                artworkUrl = artworkUrl,
+                sessionId = sessionId.ifBlank { current.sessionId }
+            )
+            writeToDisk(updated)
+            _session.value = updated
+            return true
+        }
+    }
+
+    fun updateUserMediaUrl(kind: String, url: String): Boolean {
+        synchronized(lock) {
+            val current = _session.value ?: return false
+            val updated = if (kind == "artwork") {
+                current.copy(artworkUrl = url)
+            } else {
+                current.copy(avatarUrl = url)
+            }
+            writeToDisk(updated)
+            _session.value = updated
+            return true
+        }
+    }
+
+    fun updateUserScopes(role: String, scopes: List<String>): Boolean {
+        synchronized(lock) {
+            val current = _session.value ?: return false
+            val updated = current.copy(
+                role = role.ifBlank { current.role },
+                scopes = scopes.ifEmpty { current.scopes }
+            )
+            writeToDisk(updated)
+            _session.value = updated
+            return true
+        }
     }
 
     fun updateAccessToken(accessToken: String, nowMs: Long = System.currentTimeMillis()): Boolean {
@@ -148,14 +238,42 @@ class TokenManager(
             val raw = Files.readString(filePath)
             if (raw.isNullOrBlank()) return null
             val parsed = gson.fromJson(raw, AuthSession::class.java) ?: return null
-            if (parsed.serverUri.isBlank() || (parsed.masterToken.isBlank() && parsed.accessToken.isBlank())) {
+            val normalized = normalizeDeserializedSession(parsed)
+            if (normalized.serverUri.isBlank() || (normalized.masterToken.isBlank() && normalized.accessToken.isBlank())) {
                 null
             } else {
-                parsed
+                normalized
             }
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Gson bypasses Kotlin default constructors via Unsafe, so fields absent from older
+     * `auth_session.json` files deserialize as Java `null` even when typed non-null.
+     * Reconstruct via the Kotlin constructor so downstream `.copy()` calls never throw NPE.
+     */
+    @Suppress("USELESS_CAST", "UNCHECKED_CAST")
+    private fun normalizeDeserializedSession(raw: AuthSession): AuthSession {
+        return AuthSession(
+            serverUri = (raw.serverUri as String?).orEmpty(),
+            masterToken = (raw.masterToken as String?).orEmpty(),
+            accessToken = (raw.accessToken as String?).orEmpty(),
+            username = (raw.username as String?).orEmpty(),
+            deviceId = (raw.deviceId as String?).orEmpty(),
+            deviceName = (raw.deviceName as String?).orEmpty(),
+            lastRefreshMs = raw.lastRefreshMs,
+            sessionId = (raw.sessionId as String?).orEmpty(),
+            userId = raw.userId,
+            displayName = (raw.displayName as String?).orEmpty(),
+            email = (raw.email as String?).orEmpty(),
+            bio = (raw.bio as String?).orEmpty(),
+            role = (raw.role as String?)?.takeIf { it.isNotBlank() } ?: "user",
+            scopes = (raw.scopes as List<String?>?)?.filterNotNull().orEmpty(),
+            avatarUrl = (raw.avatarUrl as String?).orEmpty(),
+            artworkUrl = (raw.artworkUrl as String?).orEmpty()
+        )
     }
 
     private fun writeToDisk(session: AuthSession) {

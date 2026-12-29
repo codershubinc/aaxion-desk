@@ -94,6 +94,11 @@ fun resolveAaxionPageBranding(
         suffix = "net",
         suffixColor = accentColor
     )
+    8 -> AaxionPageBranding(
+        iconAsset = AaxionBrandIconAsset.LOGO,
+        suffix = "account",
+        suffixColor = accentColor
+    )
     else -> AaxionPageBranding(
         iconAsset = AaxionBrandIconAsset.LOGO,
         suffix = null,

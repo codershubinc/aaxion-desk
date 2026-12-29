@@ -4,6 +4,7 @@ import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.net.URI
@@ -11,6 +12,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import javax.swing.JFileChooser
+import javax.swing.filechooser.FileNameExtensionFilter
 
 object DesktopPlatformActions {
 
@@ -19,6 +21,17 @@ object DesktopPlatformActions {
             val clipboard = Toolkit.getDefaultToolkit().systemClipboard
             clipboard.setContents(StringSelection(text), null)
         }
+    }
+
+    fun readClipboardText(): String? {
+        return runCatching {
+            val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+            if (clipboard.isDataFlavorAvailable(DataFlavor.stringFlavor)) {
+                clipboard.getData(DataFlavor.stringFlavor) as? String
+            } else {
+                null
+            }
+        }.getOrNull()
     }
 
     fun openUrl(url: String): Boolean {
@@ -44,6 +57,21 @@ object DesktopPlatformActions {
                 true
             }
         }.getOrDefault(false)
+    }
+
+    fun pickImageFile(): File? {
+        return runCatching {
+            val chooser = JFileChooser().apply {
+                dialogTitle = "Select Image"
+                isMultiSelectionEnabled = false
+                fileFilter = FileNameExtensionFilter("Images (JPG, PNG, WebP, GIF)", "jpg", "jpeg", "png", "webp", "gif")
+            }
+            if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+                chooser.selectedFile?.takeIf { it.isFile }
+            } else {
+                null
+            }
+        }.getOrNull()
     }
 
     fun pickFilesForUpload(): List<Path> {

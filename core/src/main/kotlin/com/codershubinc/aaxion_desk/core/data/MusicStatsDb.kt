@@ -795,6 +795,27 @@ class MusicStatsDb(
         )
     }
 
+    fun clearAll() {
+        synchronized(lock) {
+            try {
+                openConnection().use { conn ->
+                    conn.autoCommit = false
+                    conn.createStatement().use { st ->
+                        st.executeUpdate("DELETE FROM local_play_sessions")
+                        st.executeUpdate("DELETE FROM local_song_stats")
+                        st.executeUpdate("DELETE FROM local_daily_stats")
+                        st.executeUpdate("DELETE FROM local_sync_meta")
+                        runCatching { st.executeUpdate("DELETE FROM local_playback_tombstones") }
+                    }
+                    conn.commit()
+                }
+            } catch (_: Exception) {
+                // Best-effort local reset on account switch
+            }
+            refreshSummaryState()
+        }
+    }
+
     companion object {
         const val META_LAST_MUSIC_PULL_MS = "last_music_pull_ms"
         const val META_PULL_CURSOR_V2_DONE = "pull_cursor_v2_done"

@@ -41,7 +41,8 @@ data class DesktopPreferences(
     @SerializedName("subtitles_enabled") val subtitlesEnabled: Boolean? = null,
     @SerializedName("track_prefs_updated_at_ms") val trackPrefsUpdatedAtMs: Long = 0L,
     @SerializedName("track_prefs_dirty") val trackPrefsDirty: Boolean = false,
-    @SerializedName("stats_device_id") val statsDeviceId: String = ""
+    @SerializedName("stats_device_id") val statsDeviceId: String = "",
+    @SerializedName("last_synced_user_id") val lastSyncedUserId: Long = 0L
 ) {
     val accentTheme: AccentTheme
         get() = AccentTheme.fromId(accentThemeId)
@@ -247,6 +248,16 @@ class PreferencesStore(
             writeToDisk(updated)
             _preferences.value = updated
             return generated
+        }
+    }
+
+    fun setLastSyncedUserId(userId: Long) {
+        if (userId <= 0L) return
+        synchronized(lock) {
+            if (_preferences.value.lastSyncedUserId == userId) return
+            val updated = _preferences.value.copy(lastSyncedUserId = userId)
+            writeToDisk(updated)
+            _preferences.value = updated
         }
     }
 

@@ -24,9 +24,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
@@ -53,11 +55,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_desk.core.AppConstants
+import com.codershubinc.aaxion_desk.core.data.AuthSession
 import com.codershubinc.aaxion_desk.core.data.DesktopAppPaths
+import com.codershubinc.aaxion_desk.feature.account.AccountBadgePill
+import com.codershubinc.aaxion_desk.feature.account.resolveUserMediaUrl
+import com.codershubinc.aaxion_desk.ui.components.RemoteImage
+import androidx.compose.ui.layout.ContentScale
 import com.codershubinc.aaxion_desk.core.data.MusicStatsDb
 import com.codershubinc.aaxion_desk.core.data.OmdbMetadataCacheDb
+import com.codershubinc.aaxion_desk.core.data.PosterCacheManager
 import com.codershubinc.aaxion_desk.core.data.PreferencesStore
 import com.codershubinc.aaxion_desk.core.data.StatsBackupManager
+import com.codershubinc.aaxion_desk.core.media.music.MusicOfflineCacheManager
 import com.codershubinc.aaxion_desk.core.model.AccentTheme
 import com.codershubinc.aaxion_desk.core.model.IconPackTheme
 import com.codershubinc.aaxion_desk.core.network.ApiEndpoints
@@ -116,7 +125,9 @@ fun SettingsScreen(
     statsBackupManager: StatsBackupManager? = null,
     omdbCacheDb: OmdbMetadataCacheDb? = null,
     omdbClient: OmdbClient? = null,
-    onSyncNow: (() -> Unit)? = null
+    onSyncNow: (() -> Unit)? = null,
+    session: AuthSession? = null,
+    onOpenAccount: (() -> Unit)? = null
 ) {
     val prefs by preferencesStore.preferences.collectAsState()
     val accent = AaxionTheme.accent
@@ -146,6 +157,82 @@ fun SettingsScreen(
                 color = TextSecondary,
                 fontSize = 12.5.sp
             )
+        }
+
+        // Account quick entry card
+        if (session != null && onOpenAccount != null) {
+            val avatarUrl = resolveUserMediaUrl(session.serverUri, session.avatarUrl, session.accessToken)
+            ActionSectionCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerHand()
+                        .clickable(onClick = onOpenAccount)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Surface2)
+                                .border(1.dp, accent.copy(alpha = 0.45f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (avatarUrl.isNotBlank()) {
+                                RemoteImage(
+                                    url = avatarUrl,
+                                    contentDescription = session.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                    placeholder = {
+                                        Icon(Icons.Default.Person, null, tint = accent, modifier = Modifier.size(22.dp))
+                                    }
+                                )
+                            } else {
+                                Icon(Icons.Default.Person, null, tint = accent, modifier = Modifier.size(22.dp))
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = session.displayName.ifBlank { session.username.ifBlank { "Account" } },
+                                color = TextPrimary,
+                                fontSize = 14.5.sp,
+                                fontFamily = ModernSans,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (session.username.isNotBlank()) "@${session.username} • Profile, avatars, devices & sessions" else "Manage profile, avatars, devices & sessions",
+                                color = TextSecondary,
+                                fontSize = 11.5.sp,
+                                fontFamily = JetBrainsMono,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AccountBadgePill(
+                            text = session.role.uppercase(),
+                            color = if (session.isAdmin) AccentAmber else accent
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Open Account",
+                            tint = TextTertiary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
         }
 
         // Desktop 2-column Bento layout
@@ -494,6 +581,69 @@ fun SettingsScreen(
                                         }
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+
+                ActionSectionCard {
+                    val offlineRecords by MusicOfflineCacheManager.instance.offlineRecords.collectAsState()
+                    var artworkCacheBytes by remember { mutableStateOf(PosterCacheManager.shared.getCacheSizeBytes()) }
+                    var offlineMusicBytes by remember(offlineRecords) {
+                        mutableStateOf(MusicOfflineCacheManager.instance.getCacheSizeBytes())
+                    }
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "OFFLINE MUSIC & ARTWORK CACHES",
+                            color = TextTertiary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Offline Music: ${offlineRecords.size} track(s) • ${StringFormatters.formatFileSize(offlineMusicBytes)}",
+                                color = TextSecondary,
+                                style = MonoSmall
+                            )
+                            if (offlineRecords.isNotEmpty() || offlineMusicBytes > 0L) {
+                                GlassTonalButton(
+                                    text = "Clear Music",
+                                    icon = Icons.Default.DeleteSweep,
+                                    accentColor = accent,
+                                    onClick = {
+                                        MusicOfflineCacheManager.instance.clearAllOfflineCache()
+                                        offlineMusicBytes = 0L
+                                        AaxionToast.show("Cleared offline music cache")
+                                    }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Artwork & Poster Disk Cache: ${StringFormatters.formatFileSize(artworkCacheBytes)}",
+                                color = TextSecondary,
+                                style = MonoSmall
+                            )
+                            if (artworkCacheBytes > 0L) {
+                                GlassTonalButton(
+                                    text = "Clear Artwork",
+                                    icon = Icons.Default.DeleteSweep,
+                                    accentColor = accent,
+                                    onClick = {
+                                        PosterCacheManager.shared.clearCache()
+                                        artworkCacheBytes = 0L
+                                        AaxionToast.show("Cleared artwork disk cache")
+                                    }
+                                )
                             }
                         }
                     }

@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
 
 class TokenManagerTest {
 
@@ -63,5 +64,50 @@ class TokenManagerTest {
 
         assertFalse(manager.needsProactiveRefresh(t0 + TokenManager.TOKEN_REFRESH_INTERVAL_MS - 1_000L))
         assertTrue(manager.needsProactiveRefresh(t0 + TokenManager.TOKEN_REFRESH_INTERVAL_MS))
+    }
+
+    @Test
+    fun legacySessionJsonWithoutMultiUserFieldsNormalizesSafely() {
+        val dir = tempFolder.newFolder("legacy").toPath()
+        Files.writeString(
+            dir.resolve("auth_session.json"),
+            """
+            {
+              "server_uri": "http://192.168.1.150:8080",
+              "master_token": "master-legacy",
+              "access_token": "access-legacy",
+              "username": "swap"
+            }
+            """.trimIndent()
+        )
+
+        val manager = TokenManager(dir)
+        val loaded = manager.currentSession
+        assertEquals("", loaded?.sessionId)
+        assertEquals("", loaded?.email)
+        assertEquals("", loaded?.bio)
+        assertEquals("user", loaded?.role)
+        assertEquals(emptyList<String>(), loaded?.scopes)
+        assertEquals("", loaded?.avatarUrl)
+        assertEquals("", loaded?.artworkUrl)
+
+        assertTrue(
+            manager.updateUserProfile(
+                userId = 2L,
+                username = "swap",
+                displayName = "Swap",
+                role = "admin",
+                scopes = listOf("*"),
+                avatarUrl = "/api/v1/users/2/avatar?v=123",
+                artworkUrl = "",
+                sessionId = "",
+                email = "swap@example.com",
+                bio = "hello"
+            )
+        )
+        assertTrue(manager.updateUserMediaUrl("avatar", "/api/v1/users/2/avatar?v=456"))
+        assertTrue(manager.updateUserScopes("admin", listOf("*")))
+        assertEquals("swap@example.com", manager.currentSession?.email)
+        assertEquals("/api/v1/users/2/avatar?v=456", manager.currentSession?.avatarUrl)
     }
 }

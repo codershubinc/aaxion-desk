@@ -38,6 +38,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Multipart
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Part
@@ -58,6 +59,181 @@ interface ApiService {
     suspend fun generateAccessToken(
         @Header("Authorization") masterBearerToken: String
     ): Response<TokenGenerateResponse>
+
+    @GET(ApiEndpoints.AUTH.ME)
+    suspend fun getMe(
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.AuthMeResponse>
+
+    @PATCH(ApiEndpoints.AUTH.ME)
+    suspend fun updateMe(
+        @Body body: com.codershubinc.aaxion_desk.core.model.UpdateMeRequest,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.UpdateMeResponse>
+
+    @GET("${ApiEndpoints.USERS.BASE}/{id}")
+    suspend fun getUserDetail(
+        @Path("id") userId: Long,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.AdminUserDetailResponse>
+
+    @Multipart
+    @POST("${ApiEndpoints.USERS.BASE}/{id}/{kind}")
+    suspend fun uploadUserMediaMultipart(
+        @Path("id") userId: Long,
+        @Path("kind") kind: String,
+        @Part file: MultipartBody.Part,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.UserMediaUploadResponse>
+
+    @POST("${ApiEndpoints.USERS.BASE}/{id}/{kind}")
+    suspend fun uploadUserMediaUrl(
+        @Path("id") userId: Long,
+        @Path("kind") kind: String,
+        @Body body: Map<String, String>,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.UserMediaUploadResponse>
+
+    @DELETE("${ApiEndpoints.USERS.BASE}/{id}/{kind}")
+    suspend fun deleteUserMedia(
+        @Path("id") userId: Long,
+        @Path("kind") kind: String,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @GET(ApiEndpoints.AUTH.SESSIONS)
+    suspend fun getSessions(
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.SessionsListResponse>
+
+    @DELETE("${ApiEndpoints.AUTH.SESSIONS}/{id}")
+    suspend fun revokeSession(
+        @Path("id") sessionId: String,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @POST(ApiEndpoints.AUTH.SESSIONS_REVOKE_OTHERS)
+    suspend fun revokeOtherSessions(
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @GET(ApiEndpoints.AUTH.DEVICES)
+    suspend fun getDevices(
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.UserDevicesListResponse>
+
+    @PATCH("${ApiEndpoints.AUTH.DEVICES}/{deviceId}")
+    suspend fun renameDevice(
+        @Path("deviceId") deviceId: String,
+        @Body body: com.codershubinc.aaxion_desk.core.model.RenameDeviceRequest,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.DeviceMutationResponse>
+
+    @DELETE("${ApiEndpoints.AUTH.DEVICES}/{deviceId}")
+    suspend fun revokeDevice(
+        @Path("deviceId") deviceId: String,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @GET(ApiEndpoints.PERMISSIONS.CATALOG)
+    suspend fun getPermissionsCatalog(
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.PermissionsCatalogResponse>
+
+    @GET(ApiEndpoints.PERMISSIONS.REQUESTS)
+    suspend fun getMyPermissionRequests(
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.PermissionRequestsListResponse>
+
+    @POST(ApiEndpoints.PERMISSIONS.REQUESTS)
+    suspend fun requestPermission(
+        @Body body: com.codershubinc.aaxion_desk.core.model.PermissionRequestBody,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @DELETE("${ApiEndpoints.PERMISSIONS.REQUESTS}/{id}")
+    suspend fun cancelPermissionRequest(
+        @Path("id") id: Long,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @GET(ApiEndpoints.NOTIFICATIONS.LIST)
+    suspend fun getNotifications(
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.NotificationsResponse>
+
+    @POST("${ApiEndpoints.NOTIFICATIONS.LIST}/{id}/read")
+    suspend fun markNotificationRead(
+        @Path("id") id: Long,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @POST(ApiEndpoints.NOTIFICATIONS.READ_ALL)
+    suspend fun markAllNotificationsRead(
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @GET(ApiEndpoints.ADMIN.USERS)
+    suspend fun getAdminUsers(
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.AdminUsersListResponse>
+
+    @POST(ApiEndpoints.ADMIN.USERS)
+    suspend fun createAdminUser(
+        @Body body: com.codershubinc.aaxion_desk.core.model.AdminCreateUserRequest,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.UpdateMeResponse>
+
+    @GET("${ApiEndpoints.ADMIN.USERS}/{id}")
+    suspend fun getAdminUserDetail(
+        @Path("id") userId: Long,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.AdminUserDetailResponse>
+
+    @PATCH("${ApiEndpoints.ADMIN.USERS}/{id}")
+    suspend fun updateAdminUser(
+        @Path("id") userId: Long,
+        @Body body: com.codershubinc.aaxion_desk.core.model.AdminUpdateUserRequest,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.UpdateMeResponse>
+
+    @DELETE("${ApiEndpoints.ADMIN.USERS}/{id}")
+    suspend fun deleteAdminUser(
+        @Path("id") userId: Long,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @DELETE("${ApiEndpoints.ADMIN.USERS}/{id}/devices/{deviceId}")
+    suspend fun revokeAdminUserDevice(
+        @Path("id") userId: Long,
+        @Path("deviceId") deviceId: String,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @GET(ApiEndpoints.ADMIN.SESSIONS)
+    suspend fun getAdminSessions(
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.SessionsListResponse>
+
+    @DELETE("${ApiEndpoints.ADMIN.SESSIONS}/{id}")
+    suspend fun revokeAdminSession(
+        @Path("id") sessionId: String,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
+    @GET(ApiEndpoints.ADMIN.PERMISSION_REQUESTS)
+    suspend fun getAdminPermissionRequests(
+        @Query("status") status: String? = null,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_desk.core.model.PermissionRequestsListResponse>
+
+    @POST("${ApiEndpoints.ADMIN.PERMISSION_REQUESTS}/{id}/{decision}")
+    suspend fun reviewAdminPermissionRequest(
+        @Path("id") id: Long,
+        @Path("decision") decision: String,
+        @Body body: com.codershubinc.aaxion_desk.core.model.AdminReviewRequestBody,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
 
     @POST(ApiEndpoints.AUTH.LOGOUT)
     suspend fun logout(

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Settings
@@ -159,6 +160,8 @@ import com.codershubinc.aaxion_desk.core.network.buildStreamUrl
 import com.codershubinc.aaxion_desk.core.upload.UploadManager
 import com.codershubinc.aaxion_desk.core.update.AppUpdateManager
 import com.codershubinc.aaxion_desk.platform.SingleInstanceGuard
+import com.codershubinc.aaxion_desk.feature.account.AccountScreen
+import com.codershubinc.aaxion_desk.feature.account.resolveUserMediaUrl
 import com.codershubinc.aaxion_desk.feature.auth.AuthViewModel
 import com.codershubinc.aaxion_desk.feature.auth.LoginScreen
 import com.codershubinc.aaxion_desk.feature.drive.DriveViewModel
@@ -238,7 +241,8 @@ private enum class DesktopNavTab(
     MEDIA_HUB("Watch Library", Icons.Default.Movie, "Ctrl+4", brandIndex = 5),
     STORAGE("Storage & Hub", Icons.Default.Storage, "Ctrl+5", isSystemGroup = true, brandIndex = 3),
     SETTINGS("Settings", Icons.Default.Settings, "Ctrl+6", isSystemGroup = true, brandIndex = 4),
-    NETWORK("Network Manager", Icons.Default.Hub, "Ctrl+7", isSystemGroup = true, brandIndex = 7)
+    NETWORK("Network Manager", Icons.Default.Hub, "Ctrl+7", isSystemGroup = true, brandIndex = 7),
+    ACCOUNT("Account", Icons.Default.Person, "Ctrl+8", isSystemGroup = true, brandIndex = 8)
 }
 
 private fun loadAppWindowIcon(): Painter? =
@@ -466,6 +470,23 @@ fun main() {
         liveStatsWsClient.onQueueAction = { action ->
             musicController.handleRemoteQueueAction(action)
         }
+        liveStatsWsClient.onNotification = { _, title, msg ->
+            if (title.isNotBlank()) {
+                AaxionToast.show(if (msg.isNotBlank()) "$title: $msg" else title)
+            }
+        }
+        liveStatsWsClient.onPermissionsUpdated = { _, _ ->
+            appScope.launch(Dispatchers.IO) {
+                authRepository.refreshUserProfile()
+            }
+        }
+        authRepository.onAccountSwitched = { prevId, nextId ->
+            runCatching { statsBackupManager.ensureDailyBackupIfDue() }
+            runCatching { musicStatsDb.clearAll() }
+            runCatching { videoCacheDb.clearAll() }
+            runCatching { recentPlaybackManager.clearAll() }
+            AaxionToast.show("Switched account ($prevId -> $nextId). Reset local sync cache.")
+        }
         onDispose {
             networkManager.stop()
             liveStatsWsClient.stop()
@@ -485,6 +506,9 @@ fun main() {
 
     LaunchedEffect(Unit) {
         appScope.launch(Dispatchers.IO) {
+            runCatching { mediaEngine.prewarm() }
+        }
+        appScope.launch(Dispatchers.IO) {
             runCatching { statsBackupManager.ensureDailyBackupIfDue() }
         }
     }
@@ -493,6 +517,7 @@ fun main() {
         val activeSession = session
         if (activeSession != null && activeSession.serverUri.isNotBlank() && activeSession.accessToken.isNotBlank()) {
             appScope.launch(Dispatchers.IO) {
+                authRepository.refreshUserProfile()
                 statsSyncManager.onLoggedIn()
             }
             liveStatsWsClient.restart(appScope)
@@ -816,7 +841,7 @@ fun main() {
                         (modCtrlOrMeta && keyEvent.key == Key.I) ||
                             (!modCtrlOrMeta && !keyEvent.isAltPressed && keyEvent.key == Key.I &&
                                 !driveSearchFocused && !drivePathFocused && !musicTypingFocused && !networkTypingFocused &&
-                                activeTab != DesktopNavTab.SETTINGS)
+                                activeTab != DesktopNavTab.SETTINGS && activeTab != DesktopNavTab.ACCOUNT)
                         )
                 ) {
                     isMusicImmersiveOpen = true
@@ -826,7 +851,7 @@ fun main() {
                         (modCtrlOrMeta && keyEvent.key == Key.I) ||
                             (!modCtrlOrMeta && !keyEvent.isAltPressed && keyEvent.key == Key.I &&
                                 !driveSearchFocused && !drivePathFocused && !musicTypingFocused && !networkTypingFocused &&
-                                activeTab != DesktopNavTab.SETTINGS)
+                                activeTab != DesktopNavTab.SETTINGS && activeTab != DesktopNavTab.ACCOUNT)
                         )
                 ) {
                     openRemoteImmersive(activeRemoteState.deviceId)
@@ -841,6 +866,7 @@ fun main() {
                         Key.Five -> DesktopNavTab.STORAGE
                         Key.Six -> DesktopNavTab.SETTINGS
                         Key.Seven -> DesktopNavTab.NETWORK
+                        Key.Eight -> DesktopNavTab.ACCOUNT
                         else -> null
                     }
                     if (tabTarget != null) {
@@ -1098,6 +1124,7 @@ fun main() {
                 } else {
                     AaxionDesktopShell(
                         session = activeSession,
+                        tokenManager = tokenManager,
                         activeTab = activeTab,
                         lastNonMusicTab = lastNonMusicTab,
                         onSelectTab = ::selectTab,
@@ -1222,6 +1249,7 @@ fun main() {
                     MusicImmersiveOverlay(
                         controller = musicController,
                         subtitlesRepository = musicSubtitlesRepository,
+                        serverUri = activeSession?.serverUri.orEmpty(),
                         isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
                         showQueue = isMusicImmersiveQueueOpen,
                         onToggleQueue = { isMusicImmersiveQueueOpen = !isMusicImmersiveQueueOpen },
@@ -1403,6 +1431,7 @@ fun main() {
 @Composable
 private fun AaxionDesktopShell(
     session: AuthSession,
+    tokenManager: TokenManager,
     activeTab: DesktopNavTab,
     lastNonMusicTab: DesktopNavTab,
     onSelectTab: (DesktopNavTab) -> Unit,
@@ -1639,10 +1668,15 @@ private fun AaxionDesktopShell(
                 )
 
                 DesktopNavTab.entries.filter { it.isSystemGroup }.forEach { tab ->
+                    val tabAvatarUrl = if (tab == DesktopNavTab.ACCOUNT) {
+                        resolveUserMediaUrl(session.serverUri, session.avatarUrl, session.accessToken)
+                            .takeIf { it.isNotBlank() }
+                    } else null
                     SidebarNavItem(
                         tab = tab,
                         isSelected = activeTab == tab,
                         accent = accent,
+                        avatarUrl = tabAvatarUrl,
                         onClick = { onSelectTab(tab) }
                     )
                 }
@@ -1858,7 +1892,14 @@ private fun AaxionDesktopShell(
                             statsBackupManager = statsBackupManager,
                             omdbCacheDb = driveViewModel.omdbCacheDb,
                             omdbClient = driveViewModel.omdbClient,
-                            onSyncNow = onSyncStatsNow
+                            onSyncNow = onSyncStatsNow,
+                            session = session,
+                            onOpenAccount = { onSelectTab(DesktopNavTab.ACCOUNT) }
+                        )
+                        DesktopNavTab.ACCOUNT -> AccountScreen(
+                            session = session,
+                            tokenManager = tokenManager,
+                            onTypingFocusChanged = onNetworkTypingFocusChanged
                         )
                         DesktopNavTab.NETWORK -> NetworkManagerScreen(
                             session = session,
@@ -1957,12 +1998,15 @@ private fun SidebarNavItem(
     isSelected: Boolean,
     accent: Color,
     showTooltip: Boolean = true,
+    avatarUrl: String? = null,
     onHoverChanged: (Boolean) -> Unit = {},
     onClick: () -> Unit
 ) {
     val hoverInteraction = remember { MutableInteractionSource() }
     val isHovered by hoverInteraction.collectIsHoveredAsState()
     val itemShape = RoundedCornerShape(CornerRadiusPill)
+    var avatarLoadFailed by remember(avatarUrl) { mutableStateOf(false) }
+    val showAvatar = !avatarUrl.isNullOrBlank() && !avatarLoadFailed
 
     LaunchedEffect(isHovered) {
         onHoverChanged(isHovered)
@@ -1991,12 +2035,43 @@ private fun SidebarNavItem(
                 .clickable(onClick = onClick)
                 .padding(horizontal = 11.dp, vertical = 8.dp)
         ) {
-            Icon(
-                imageVector = tab.icon,
-                contentDescription = null,
-                tint = if (isSelected) accent else TextSecondary,
-                modifier = Modifier.size(16.dp)
-            )
+            if (showAvatar) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Surface2)
+                        .border(
+                            width = if (isSelected) 1.dp else 0.75.dp,
+                            color = if (isSelected) accent.copy(alpha = 0.75f) else GlassHairline,
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    RemoteImage(
+                        url = avatarUrl,
+                        contentDescription = tab.label,
+                        contentScale = ContentScale.Crop,
+                        onError = { avatarLoadFailed = true },
+                        modifier = Modifier.fillMaxSize(),
+                        placeholder = {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = null,
+                                tint = if (isSelected) accent else TextSecondary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = tab.icon,
+                    contentDescription = null,
+                    tint = if (isSelected) accent else TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = tab.label,

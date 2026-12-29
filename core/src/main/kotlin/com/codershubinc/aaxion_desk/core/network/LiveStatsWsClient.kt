@@ -90,6 +90,8 @@ class LiveStatsWsClient(
     var onQueueReplace: ((SyncedAudioQueueDto) -> Unit)? = null
     var onQueueCursor: ((RemoteQueueCursor) -> Unit)? = null
     var onQueueAction: ((RemoteQueueAction) -> Unit)? = null
+    var onNotification: ((unreadCount: Int?, title: String, message: String) -> Unit)? = null
+    var onPermissionsUpdated: ((role: String, scopes: List<String>) -> Unit)? = null
 
     /**
      * Returns `true` if [rawPath] is currently open/playing locally, so inbound `RESUME_UPDATED`
@@ -640,6 +642,23 @@ class LiveStatsWsClient(
                 if (formatted.isNotBlank()) {
                     _lastWsError.value = formatted
                 }
+            }
+            "NOTIFICATION" -> {
+                val unread = obj.get("unreadCount")?.takeIf { it.isJsonPrimitive }?.asInt
+                val notifObj = obj.getAsJsonObject("notification")
+                val title = notifObj?.stringOrEmpty("title").orEmpty()
+                val msg = notifObj?.stringOrEmpty("message").orEmpty()
+                onNotification?.invoke(unread, title, msg)
+            }
+            "PERMISSIONS_UPDATED" -> {
+                val role = obj.stringOrEmpty("role")
+                val scopes = buildList {
+                    obj.getAsJsonArray("scopes")?.forEach { el ->
+                        if (el.isJsonPrimitive && el.asString.isNotBlank()) add(el.asString)
+                    }
+                }
+                tokenManager.updateUserScopes(role, scopes)
+                onPermissionsUpdated?.invoke(role, scopes)
             }
         }
     }
