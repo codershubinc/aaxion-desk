@@ -7,6 +7,12 @@ mkdir -p "$DIST_DIR"
 
 FILES=(
   manifest.json
+  lib/config.js
+  lib/logger.js
+  lib/auth.js
+  lib/downloads.js
+  lib/stats.js
+  lib/ws.js
   background.js
   content.js
   content.css
