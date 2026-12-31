@@ -471,8 +471,9 @@ fun main() {
             musicController.handleRemoteQueueAction(action)
         }
         liveStatsWsClient.onNotification = { _, title, msg ->
-            if (title.isNotBlank()) {
+            if (title.isNotBlank() || msg.isNotBlank()) {
                 AaxionToast.show(if (msg.isNotBlank()) "$title: $msg" else title)
+                com.codershubinc.aaxion_desk.platform.DesktopNotificationHelper.show(title, msg)
             }
         }
         liveStatsWsClient.onPermissionsUpdated = { _, _ ->
