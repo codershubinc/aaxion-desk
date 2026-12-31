@@ -778,7 +778,7 @@ async function runWsDiagnosticProbe() {
   const grantedOrigins = await getGrantedOrigins();
   const hasWsPerm = grantedOrigins.includes("ws://*/*") || grantedOrigins.includes("<all_urls>");
   const hasWssPerm = grantedOrigins.includes("wss://*/*") || grantedOrigins.includes("<all_urls>");
-  const candidates = buildCandidateServerUrls(settings.serverUrl).slice(0, 3);
+  const candidates = buildCandidateServerUrls(settings.serverUrl);
   const results = [];
 
   let accessToken = settings.accessToken;
