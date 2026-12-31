@@ -17,15 +17,102 @@ const toggleTokenVisBtn = document.getElementById("toggleTokenVisBtn");
 const saveAuthBtn = document.getElementById("saveAuthBtn");
 const refreshTokenBtn = document.getElementById("refreshTokenBtn");
 const autoDetectBtn = document.getElementById("autoDetectBtn");
+const pairConnectBtn = document.getElementById("pairConnectBtn");
+const disconnectBtn = document.getElementById("disconnectBtn");
+const pairedSummary = document.getElementById("pairedSummary");
+const pairingBox = document.getElementById("pairingBox");
+const pairingStatusText = document.getElementById("pairingStatusText");
+const openPairLinkBtn = document.getElementById("openPairLinkBtn");
+const cancelPairBtn = document.getElementById("cancelPairBtn");
 const authFeedback = document.getElementById("authFeedback");
+let currentPairUrl = "";
 const statsTodayLabel = document.getElementById("statsTodayLabel");
 const statsUnsyncedLabel = document.getElementById("statsUnsyncedLabel");
 const statsList = document.getElementById("statsList");
 const statsFeedback = document.getElementById("statsFeedback");
 const openFullStatsBtn = document.getElementById("openFullStatsBtn");
+const openLogsBtn = document.getElementById("openLogsBtn");
 const copyStatsBtn = document.getElementById("copyStatsBtn");
+
+window.addEventListener("error", (ev) => {
+  ext.runtime.sendMessage({
+    type: "APPEND_LOG",
+    level: "error",
+    source: "Popup",
+    message: ev?.message || "Uncaught popup error",
+    detail: `${ev?.filename || ""}:${ev?.lineno || 0}`,
+  }).catch(() => {});
+});
+
+window.addEventListener("unhandledrejection", (ev) => {
+  ext.runtime.sendMessage({
+    type: "APPEND_LOG",
+    level: "error",
+    source: "Popup",
+    message: ev?.reason?.message || String(ev?.reason || "Unhandled rejection"),
+  }).catch(() => {});
+});
+
+openLogsBtn?.addEventListener("click", () => {
+  ext.tabs.create({ url: ext.runtime.getURL("logs.html") });
+});
 const syncStatsBtn = document.getElementById("syncStatsBtn");
 const clearStatsBtn = document.getElementById("clearStatsBtn");
+const liveWsToggle = document.getElementById("liveWsToggle");
+const liveWsStatus = document.getElementById("liveWsStatus");
+const autoSyncToggle = document.getElementById("autoSyncToggle");
+const autoSyncInterval = document.getElementById("autoSyncInterval");
+
+function renderWsStatus(ws) {
+  if (!liveWsStatus) return;
+  const st = ws?.status || "disconnected";
+  liveWsStatus.title = ws?.error || ws?.url || "";
+  if (st === "connected") {
+    liveWsStatus.textContent = "(live)";
+    liveWsStatus.style.color = "#34d399";
+    liveWsStatus.style.cursor = "default";
+  } else if (st === "connecting") {
+    liveWsStatus.textContent = "(connecting...)";
+    liveWsStatus.style.color = "#fbbf24";
+    liveWsStatus.style.cursor = "default";
+  } else if (st === "disabled") {
+    liveWsStatus.textContent = "(disabled)";
+    liveWsStatus.style.color = "var(--muted)";
+    liveWsStatus.style.cursor = "default";
+  } else {
+    liveWsStatus.textContent = ws?.error ? "(offline ↻)" : "(offline ↻)";
+    liveWsStatus.style.color = "#fca5a5";
+    liveWsStatus.style.cursor = "pointer";
+  }
+}
+
+liveWsStatus?.addEventListener("click", async (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (!liveWsToggle?.checked) return;
+  liveWsStatus.textContent = "(connecting...)";
+  const res = await ext.runtime.sendMessage({ type: "RECONNECT_WS" });
+  if (res?.ok) {
+    renderWsStatus(res.ws);
+    if (res.ws?.error) showStatsFeedback(`WS: ${res.ws.error}`, true);
+  }
+});
+
+async function saveSyncPrefs() {
+  const res = await ext.runtime.sendMessage({
+    type: "SAVE_SYNC_SETTINGS",
+    enableLiveWs: Boolean(liveWsToggle?.checked),
+    autoSyncEnabled: Boolean(autoSyncToggle?.checked),
+    autoSyncIntervalSec: Number(autoSyncInterval?.value || 30),
+  });
+  if (res?.ok) {
+    renderWsStatus(res.ws);
+  }
+}
+
+liveWsToggle?.addEventListener("change", saveSyncPrefs);
+autoSyncToggle?.addEventListener("change", saveSyncPrefs);
+autoSyncInterval?.addEventListener("change", saveSyncPrefs);
 
 async function requestHostPermissionFor(url) {
   try {
@@ -36,6 +123,8 @@ async function requestHostPermissionFor(url) {
       "http://127.0.0.1:8080/*",
       "http://localhost:8080/*",
       "https://aaxioncdn.codershubinc.com/*",
+      "ws://*/*",
+      "wss://*/*",
     ];
     if (ext.permissions.contains) {
       const already = await ext.permissions.contains({ origins });
@@ -65,18 +154,56 @@ function showAuthFeedback(msg, isError = false) {
 
 function updateAuthPill(settings) {
   if (!settings) return;
-  if (settings.hasAccessToken && settings.hasMasterToken) {
+  if (settings.hasAccessToken && settings.authMode === "extension") {
+    authPill.className = "auth-pill ok";
+    authPillText.textContent = settings.pairedUsername
+      ? `@${settings.pairedUsername}`
+      : "Paired";
+    pairedSummary.className = "feedback visible ok";
+    const scopeText = Array.isArray(settings.tokenScopes) && settings.tokenScopes.length > 0
+      ? settings.tokenScopes.join(", ")
+      : "music & stats";
+    pairedSummary.textContent = `Connected${settings.pairedUsername ? ` as @${settings.pairedUsername}` : ""} · scopes: ${scopeText}`;
+    disconnectBtn.style.display = "inline-block";
+  } else if (settings.hasAccessToken && settings.hasMasterToken) {
     authPill.className = "auth-pill ok";
     authPillText.textContent = "Connected";
+    pairedSummary.className = "feedback";
+    disconnectBtn.style.display = "inline-block";
   } else if (settings.hasAccessToken) {
     authPill.className = "auth-pill ok";
     authPillText.textContent = "Token Ready";
+    pairedSummary.className = "feedback";
+    disconnectBtn.style.display = "inline-block";
   } else if (settings.hasMasterToken) {
     authPill.className = "auth-pill warn";
     authPillText.textContent = "Needs Refresh";
+    pairedSummary.className = "feedback";
+    disconnectBtn.style.display = "none";
   } else {
     authPill.className = "auth-pill err";
-    authPillText.textContent = "Set Master Token";
+    authPillText.textContent = "Not Connected";
+    pairedSummary.className = "feedback";
+    disconnectBtn.style.display = "none";
+  }
+}
+
+function renderPairing(pairing) {
+  if (!pairing) {
+    currentPairUrl = "";
+    pairingBox.style.display = "none";
+    return;
+  }
+  currentPairUrl = pairing.approveUrl || "";
+  pairingBox.style.display = "block";
+  if (pairing.status === "pending") {
+    pairingBox.className = "feedback visible ok";
+    pairingStatusText.textContent = "Waiting for approval in the opened browser tab...";
+    openPairLinkBtn.style.display = currentPairUrl ? "inline-block" : "none";
+  } else {
+    pairingBox.className = "feedback visible err";
+    pairingStatusText.textContent = pairing.error || `Pairing ${pairing.status}`;
+    openPairLinkBtn.style.display = "none";
   }
 }
 
@@ -286,7 +413,12 @@ async function hydrateState() {
   }
 
   updateAuthPill(s);
-  setSettingsExpanded(!s.hasAccessToken || !s.hasMasterToken);
+  if (liveWsToggle) liveWsToggle.checked = s.enableLiveWs !== false;
+  if (autoSyncToggle) autoSyncToggle.checked = s.autoSyncEnabled !== false;
+  if (autoSyncInterval) autoSyncInterval.value = String(s.autoSyncIntervalSec || 30);
+  renderWsStatus(res.ws || null);
+  renderPairing(res.pairing || null);
+  setSettingsExpanded(!s.hasAccessToken || Boolean(res.pairing));
   renderDownloads(res.downloads || []);
 }
 
@@ -487,12 +619,61 @@ clearStatsBtn?.addEventListener("click", async () => {
   }
 });
 
+pairConnectBtn?.addEventListener("click", async () => {
+  const serverUrl = serverUrlInput.value.trim();
+  pairConnectBtn.disabled = true;
+  pairConnectBtn.textContent = "Opening Link...";
+  showAuthFeedback("");
+  await requestHostPermissionFor(serverUrl);
+  try {
+    const res = await ext.runtime.sendMessage({
+      type: "START_PAIRING",
+      serverUrl,
+    });
+    if (!res?.ok) {
+      showAuthFeedback(res?.error || "Could not start browser pairing.", true);
+      return;
+    }
+    if (res.serverUrl) serverUrlInput.value = res.serverUrl;
+    renderPairing({ status: "pending", approveUrl: res.approveUrl, expiresAtMs: res.expiresAtMs });
+  } catch (err) {
+    showAuthFeedback(err?.message || "Failed to start pairing", true);
+  } finally {
+    pairConnectBtn.disabled = false;
+    pairConnectBtn.textContent = "Connect via Browser (Magic Link)";
+  }
+});
+
+openPairLinkBtn?.addEventListener("click", () => {
+  if (currentPairUrl) ext.tabs.create({ url: currentPairUrl });
+});
+
+cancelPairBtn?.addEventListener("click", async () => {
+  await ext.runtime.sendMessage({ type: "CANCEL_PAIRING" });
+  renderPairing(null);
+});
+
+disconnectBtn?.addEventListener("click", async () => {
+  await ext.runtime.sendMessage({ type: "DISCONNECT_AUTH" });
+  masterTokenInput.value = "";
+  showAuthFeedback("Disconnected extension.", false);
+  await hydrateState();
+});
+
 ext.runtime.onMessage.addListener((msg) => {
   if (msg?.type === "DOWNLOADS_UPDATED") {
     renderDownloads(msg.downloads);
     hydrateState();
   } else if (msg?.type === "STATS_UPDATED") {
     renderStats(msg.stats);
+  } else if (msg?.type === "WS_STATUS_UPDATED") {
+    renderWsStatus(msg.ws || null);
+  } else if (msg?.type === "PAIRING_UPDATED") {
+    renderPairing(msg.pairing || null);
+    if (msg.connected) {
+      showAuthFeedback("Connected with scoped extension API key!", false);
+      hydrateState();
+    }
   }
 });
 

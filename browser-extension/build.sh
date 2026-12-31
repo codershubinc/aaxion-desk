@@ -14,6 +14,8 @@ FILES=(
   popup.js
   stats.html
   stats.js
+  logs.html
+  logs.js
   icons/aaxion.svg
   icons/aaxion-16.png
   icons/aaxion-32.png

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Aaxion Music",
-  "version": "1.2.3",
+  "version": "1.4.3",
   "description": "Add tracks, albums & playlists from YouTube Music and YouTube directly to Aaxion Server with real-time download progress.",
   "permissions": [
     "storage",
@@ -12,7 +12,9 @@
   ],
   "host_permissions": [
     "http://*/*",
-    "https://*/*"
+    "https://*/*",
+    "ws://*/*",
+    "wss://*/*"
   ],
   "icons": {
     "16": "icons/aaxion-16.png",

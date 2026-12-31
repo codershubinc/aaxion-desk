@@ -29,6 +29,92 @@ const clearStatsBtn = document.getElementById("clearStatsBtn");
 let cachedEvents = [];
 let cachedSyncPayload = null;
 let cachedStats = null;
+let libraryVideoIds = new Set();
+let libraryTitleKeys = new Set();
+const addingUrls = new Set();
+
+function normalizeLibTitle(raw) {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractVideoId(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    const v = u.searchParams.get("v");
+    if (v) return v.trim();
+    const m = u.pathname.match(/\/(?:shorts|live)\/([^/?]+)/);
+    return m ? m[1] : "";
+  } catch (_) {
+    return "";
+  }
+}
+
+function isTrackOnServer(item) {
+  if (!item) return false;
+  if (Number(item.trackId || 0) > 0) return true;
+  const vid = extractVideoId(item.rawPath || "");
+  if (vid && libraryVideoIds.has(vid)) return true;
+  const tk = normalizeLibTitle(item.title || "");
+  if (tk && libraryTitleKeys.has(tk)) return true;
+  return false;
+}
+
+function applyLibrarySnapshot(lib) {
+  if (!lib) return;
+  if (Array.isArray(lib.videoIds)) libraryVideoIds = new Set(lib.videoIds);
+  if (Array.isArray(lib.titleKeys)) libraryTitleKeys = new Set(lib.titleKeys);
+}
+
+function makeServerActionEl(item) {
+  if (isTrackOnServer(item)) {
+    const badge = document.createElement("span");
+    badge.className = "lib-ok-badge";
+    badge.textContent = "✓ Added";
+    badge.title = "Already in Aaxion server library";
+    return badge;
+  }
+  const url = String(item?.rawPath || "").trim();
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "lib-add-btn";
+  if (!url) {
+    btn.textContent = "No URL";
+    btn.disabled = true;
+    return btn;
+  }
+  const inFlight = addingUrls.has(url);
+  btn.textContent = inFlight ? "Adding..." : "+ Add";
+  btn.disabled = inFlight;
+  btn.title = "Download & add this song to Aaxion Server";
+  btn.addEventListener("click", async () => {
+    addingUrls.add(url);
+    btn.disabled = true;
+    btn.textContent = "Adding...";
+    try {
+      const res = await ext.runtime.sendMessage({
+        type: "ADD_MUSIC",
+        url,
+        title: item.title || "",
+      });
+      if (!res?.ok) {
+        addingUrls.delete(url);
+        showFeedback(res?.error || "Failed to queue song download", true);
+        renderAll(cachedStats, cachedEvents, cachedSyncPayload);
+        return;
+      }
+      showFeedback(`Queued "${item.title || "track"}" on Aaxion server.`, false);
+    } catch (err) {
+      addingUrls.delete(url);
+      showFeedback(err?.message || "Failed to add song", true);
+      renderAll(cachedStats, cachedEvents, cachedSyncPayload);
+    }
+  });
+  return btn;
+}
 
 function formatDuration(ms) {
   const totalSec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
@@ -216,7 +302,11 @@ function renderTopTracks(events) {
     sEl.className = "track-stats";
     sEl.textContent = `${formatDuration(tr.ms)} · ${tr.plays} play${tr.plays === 1 ? "" : "s"}${tr.trackId ? ` · ID #${tr.trackId}` : ""}`;
 
-    body.append(tEl, aEl, sEl);
+    const actWrap = document.createElement("div");
+    actWrap.style.marginTop = "6px";
+    actWrap.appendChild(makeServerActionEl(tr));
+
+    body.append(tEl, aEl, sEl, actWrap);
     card.append(img, body);
     topTracksGrid.appendChild(card);
   }
@@ -249,7 +339,7 @@ function renderHistoryTable() {
   });
 
   if (filtered.length === 0) {
-    historyTbody.innerHTML = '<tr><td colspan="6" class="empty">No matching play sessions.</td></tr>';
+    historyTbody.innerHTML = '<tr><td colspan="7" class="empty">No matching play sessions.</td></tr>';
     return;
   }
 
@@ -306,6 +396,9 @@ function renderHistoryTable() {
     tdStatus.append(b1, b2);
     tdStatus.title = `eventId: ${ev.eventId}\nsongKey: ${ev.songKey}`;
 
+    const tdServer = document.createElement("td");
+    tdServer.appendChild(makeServerActionEl(ev));
+
     const tdDel = document.createElement("td");
     const delBtn = document.createElement("button");
     delBtn.type = "button";
@@ -318,18 +411,19 @@ function renderHistoryTable() {
         eventId: ev.eventId,
       });
       if (res?.ok) {
-        renderAll(res.stats, res.allEvents, res.syncPayload, res.serverUrl);
+        renderAll(res.stats, res.allEvents, res.syncPayload, res.serverUrl, res.library);
         showFeedback(`Removed session for "${ev.title}".`, false);
       }
     });
     tdDel.appendChild(delBtn);
 
-    tr.append(tdTrack, tdSource, tdDur, tdWhen, tdStatus, tdDel);
+    tr.append(tdTrack, tdSource, tdDur, tdWhen, tdStatus, tdServer, tdDel);
     historyTbody.appendChild(tr);
   }
 }
 
-function renderAll(stats, allEvents, syncPayload, serverUrl) {
+function renderAll(stats, allEvents, syncPayload, serverUrl, library) {
+  if (library) applyLibrarySnapshot(library);
   cachedStats = stats || {};
   cachedEvents = Array.isArray(allEvents)
     ? allEvents
@@ -368,7 +462,7 @@ async function loadStats() {
       showFeedback(res?.error || "Failed to load stats", true);
       return;
     }
-    renderAll(res.stats, res.allEvents, res.syncPayload, res.serverUrl);
+    renderAll(res.stats, res.allEvents, res.syncPayload, res.serverUrl, res.library);
   } catch (err) {
     showFeedback(err?.message || "Failed to load stats", true);
   }
@@ -446,6 +540,24 @@ clearStatsBtn.addEventListener("click", async () => {
 ext.runtime.onMessage.addListener((msg) => {
   if (msg?.type === "STATS_UPDATED") {
     loadStats();
+  } else if (msg?.type === "LIBRARY_UPDATED") {
+    applyLibrarySnapshot(msg);
+    addingUrls.clear();
+    renderAll(cachedStats, cachedEvents, cachedSyncPayload);
+  } else if (msg?.type === "DOWNLOADS_UPDATED") {
+    const doneUrls = new Set(
+      (msg.downloads || [])
+        .filter((d) => d && d.status && !["queued", "starting", "downloading"].includes(d.status))
+        .map((d) => String(d.url || "").trim())
+    );
+    let changed = false;
+    for (const u of Array.from(addingUrls)) {
+      if (doneUrls.has(u)) {
+        addingUrls.delete(u);
+        changed = true;
+      }
+    }
+    if (changed) loadStats();
   }
 });
 

@@ -553,6 +553,7 @@
       <span class="section-title">Listening Stats</span>
       <div style="display:flex;gap:6px;">
         <button id="openFullStatsBtn" class="link-btn" type="button" title="Open full Listening Stats page">Full Page ↗</button>
+        <button id="openLogsBtn" class="link-btn" type="button" title="Open extension error logs">Logs ↗</button>
         <button id="copyStatsBtn" class="link-btn" type="button" title="Copy MusicStatsSyncRequest JSON">Copy JSON</button>
         <button id="syncStatsBtn" class="link-btn" type="button" title="Sync buffered stats to server">Sync</button>
         <button id="clearStatsBtn" class="link-btn" type="button" title="Clear local stats">Clear</button>
@@ -562,20 +563,38 @@
       <span id="statsTodayLabel">Today: 0m · 0 plays</span>
       <span id="statsUnsyncedLabel" class="stats-summary-val">0 pending</span>
     </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 8px;padding:7px 9px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);font-size:11px;">
+      <label style="display:flex;align-items:center;gap:5px;cursor:pointer;color:var(--text);">
+        <input id="liveWsToggle" type="checkbox" checked />
+        <span>Live WS</span>
+        <span id="liveWsStatus" style="color:var(--muted);font-family:var(--mono,monospace);font-size:10px;">(off)</span>
+      </label>
+      <div style="display:flex;align-items:center;gap:5px;">
+        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--text);">
+          <input id="autoSyncToggle" type="checkbox" checked />
+          <span>Auto</span>
+        </label>
+        <select id="autoSyncInterval" style="background:#111318;color:#e2e8f0;border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:2px 5px;font-size:10.5px;">
+          <option value="30">30s</option>
+          <option value="60">60s</option>
+          <option value="300">5m</option>
+        </select>
+      </div>
+    </div>
     <div id="statsFeedback" class="feedback"></div>
     <div id="statsList" class="stats-list">
       <div class="empty-state">Play tracks on YouTube Music to record local stats.</div>
     </div>
   </div>
 
-  <!-- Auth & Master Token Card -->
+  <!-- Auth & Magic-Link Connection Card -->
   <div class="card">
     <div class="section-head">
-      <span class="section-title">Server &amp; Master Token</span>
+      <span class="section-title">Server &amp; Extension Auth</span>
       <button id="toggleSettingsBtn" class="link-btn" type="button">Hide</button>
     </div>
     <div id="settingsBody" class="settings-body">
-      <div style="margin-bottom: 8px;">
+      <div style="margin-bottom: 10px;">
         <div class="section-head" style="margin-bottom: 4px;">
           <label class="field-label" for="serverUrlInput" style="margin-bottom: 0;">Aaxion Server URL</label>
           <button id="autoDetectBtn" class="link-btn" type="button">Auto-Detect</button>
@@ -592,22 +611,43 @@
           <button class="preset-chip" type="button" data-url="https://aaxioncdn.codershubinc.com">CDN (HTTPS)</button>
         </div>
       </div>
-      <div style="margin-bottom: 9px;">
-        <label class="field-label" for="masterTokenInput">Master Token</label>
-        <div class="input-row">
-          <input
-            id="masterTokenInput"
-            type="password"
-            placeholder="Paste server master token..."
-            autocomplete="off"
-          />
-          <button id="toggleTokenVisBtn" class="icon-toggle" type="button">Show</button>
+
+      <div id="pairedSummary" class="feedback ok" style="margin-bottom: 8px;"></div>
+
+      <div class="btn-row" style="margin-bottom: 8px;">
+        <button id="pairConnectBtn" class="btn-primary" type="button">Connect via Browser (Magic Link)</button>
+        <button id="disconnectBtn" class="btn-secondary" type="button" style="display:none;">Disconnect</button>
+      </div>
+      <div id="pairingBox" class="feedback ok" style="margin-bottom: 8px; display:none;">
+        <div id="pairingStatusText" style="margin-bottom: 6px;"></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="openPairLinkBtn" class="link-btn" type="button">Open Link ↗</button>
+          <button id="cancelPairBtn" class="link-btn" type="button" style="color:#fca5a5;">Cancel</button>
         </div>
       </div>
-      <div class="btn-row">
-        <button id="saveAuthBtn" class="btn-primary" type="button">Save &amp; Generate Token</button>
-        <button id="refreshTokenBtn" class="btn-secondary" type="button" title="Re-generate access token using saved Master Token">Refresh</button>
-      </div>
+
+      <details style="margin-top: 6px;">
+        <summary style="cursor:pointer;font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px;">
+          Advanced: Master Token (legacy)
+        </summary>
+        <div style="margin-bottom: 9px; margin-top: 6px;">
+          <label class="field-label" for="masterTokenInput">Master Token</label>
+          <div class="input-row">
+            <input
+              id="masterTokenInput"
+              type="password"
+              placeholder="Paste server master token..."
+              autocomplete="off"
+            />
+            <button id="toggleTokenVisBtn" class="icon-toggle" type="button">Show</button>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="saveAuthBtn" class="btn-secondary" type="button" style="flex:1;">Save &amp; Generate Token</button>
+          <button id="refreshTokenBtn" class="btn-secondary" type="button" title="Re-generate access token using saved Master Token">Refresh</button>
+        </div>
+      </details>
+
       <div id="authFeedback" class="feedback" style="margin-top: 8px;"></div>
     </div>
   </div>

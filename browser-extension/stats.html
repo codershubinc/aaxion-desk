@@ -530,6 +530,44 @@
       color: #fca5a5;
     }
 
+    .lib-add-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      background: rgba(59, 130, 246, 0.12);
+      color: #93c5fd;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .lib-add-btn:hover:not(:disabled) {
+      background: rgba(59, 130, 246, 0.22);
+    }
+
+    .lib-add-btn:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    .lib-ok-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(16, 185, 129, 0.38);
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
     .empty {
       padding: 22px;
       text-align: center;
@@ -631,6 +669,7 @@
               <th>Listened / Duration</th>
               <th>When</th>
               <th>Status</th>
+              <th>Server</th>
               <th></th>
             </tr>
           </thead>

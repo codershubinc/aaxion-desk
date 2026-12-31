@@ -848,10 +848,15 @@ scanAndInject();
 // ============================================================
 let listenSession = null;
 
-function flushListeningSession(flushNow = false) {
+function flushListeningSession(flushNow = false, playbackStatus = "Playing") {
   if (!isYtMusic() || !listenSession || !listenSession.meta?.title) return;
   const deltaMs = Math.round(listenSession.pendingDeltaMs || 0);
   if (deltaMs <= 0 && !flushNow) return;
+
+  const videoEl = document.querySelector("#movie_player video, video");
+  const positionMs = videoEl && Number.isFinite(videoEl.currentTime)
+    ? Math.max(0, Math.round(videoEl.currentTime * 1000))
+    : 0;
 
   const payload = {
     type: "STATS_HEARTBEAT",
@@ -859,6 +864,8 @@ function flushListeningSession(flushNow = false) {
     playedAtMs: listenSession.playedAtMs,
     deltaMs,
     flush: flushNow,
+    playbackStatus,
+    positionMs,
     rawPath: listenSession.meta.url,
     title: listenSession.meta.title,
     artists: listenSession.meta.artists,
@@ -891,7 +898,7 @@ function tickListeningTracker() {
   const trackKey = info.videoId || (info.title ? `${info.title}::${info.artist}` : "");
 
   if (listenSession && listenSession.trackKey !== trackKey) {
-    flushListeningSession(true);
+    flushListeningSession(true, "Stopped");
     listenSession = null;
   }
 
@@ -900,7 +907,7 @@ function tickListeningTracker() {
       if (listenSession.wasPlaying) {
         const tailDelta = Math.min(2500, Math.max(0, now - listenSession.lastTickMs));
         listenSession.pendingDeltaMs += tailDelta;
-        flushListeningSession(true);
+        flushListeningSession(true, "Paused");
       }
       listenSession.wasPlaying = false;
       listenSession.lastTickMs = now;
@@ -919,7 +926,7 @@ function tickListeningTracker() {
       wasPlaying: true,
       meta: info,
     };
-    flushListeningSession(false);
+    flushListeningSession(true, "Playing");
     return;
   }
 
@@ -940,8 +947,8 @@ function tickListeningTracker() {
   listenSession.wasPlaying = true;
   listenSession.lastTickMs = now;
 
-  if (now - listenSession.lastSentAtMs >= 5000) {
-    flushListeningSession(false);
+  if (now - listenSession.lastSentAtMs >= 3000) {
+    flushListeningSession(true, "Playing");
   }
 }
 

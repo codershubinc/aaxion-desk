@@ -20,6 +20,22 @@ let libraryCache = {
   fetchedAt: 0,
 };
 let libraryFetchPromise = null;
+let liveWs = null;
+let liveWsStatus = "disconnected"; // "disconnected" | "connecting" | "connected" | "disabled"
+let liveWsError = "";
+let liveWsActiveUrl = "";
+let liveWsConnectingAtMs = 0;
+let liveWsPingTimer = null;
+let liveWsReconnectTimer = null;
+let liveWsBackoffMs = 3000;
+let liveWsManualClose = false;
+let liveWsInFlight = false;
+let liveWsEpoch = 0;
+let liveWsAttemptSeq = 0;
+const LIVE_WS_STALE_CONNECTING_MS = 20000;
+let autoSyncTimer = null;
+let autoSyncInFlight = false;
+let currentSyncIntervalMs = 0;
 
 function normalizeSongTitle(raw) {
   return String(raw || "")
@@ -119,15 +135,81 @@ function normalizeTitlePart(raw) {
     .trim();
 }
 const MAX_HISTORY_ITEMS = 20;
+const MAX_EXT_LOGS = 400;
 const STORAGE_KEYS = [
   "serverUrl",
   "masterToken",
   "accessToken",
+  "authMode",
+  "tokenScopes",
+  "pairedUsername",
+  "pairedLabel",
   "tokenUpdatedAt",
   "recentDownloads",
   "statsDevice",
   "statsEvents",
+  "extLogs",
 ];
+
+let extLogs = [];
+let logsPersistTimer = null;
+
+function redactUrlSecrets(raw) {
+  return String(raw || "").replace(/([?&](?:tkn|token)=)[^&]+/gi, "$1<redacted>");
+}
+
+function scheduleLogsPersist(immediate = false) {
+  const flush = () => {
+    logsPersistTimer = null;
+    ext.storage.local.set({ extLogs: extLogs.slice(-MAX_EXT_LOGS) }).catch(() => {});
+  };
+  if (immediate) {
+    if (logsPersistTimer) {
+      clearTimeout(logsPersistTimer);
+      logsPersistTimer = null;
+    }
+    flush();
+    return;
+  }
+  if (logsPersistTimer) return;
+  logsPersistTimer = setTimeout(flush, 600);
+}
+
+function addExtLog(level, source, message, detail = "") {
+  const normLevel = level === "error" || level === "warn" ? level : "info";
+  const entry = {
+    ts: Date.now(),
+    level: normLevel,
+    source: String(source || "Runtime"),
+    message: redactUrlSecrets(message),
+    detail: redactUrlSecrets(detail),
+  };
+  extLogs.push(entry);
+  if (extLogs.length > MAX_EXT_LOGS) {
+    extLogs = extLogs.slice(-MAX_EXT_LOGS);
+  }
+  try {
+    const fn = normLevel === "error" ? console.error : normLevel === "warn" ? console.warn : console.info;
+    fn(`[Aaxion/${entry.source}]`, entry.message, entry.detail || "");
+  } catch (_) {}
+  scheduleLogsPersist(normLevel === "error");
+  try {
+    ext.runtime.sendMessage({ type: "LOGS_UPDATED", entry, count: extLogs.length }).catch(() => {});
+  } catch (_) {}
+}
+
+if (typeof self !== "undefined" && self.addEventListener) {
+  self.addEventListener("error", (ev) => {
+    addExtLog("error", "Runtime", ev?.message || "Uncaught background error", `${ev?.filename || ""}:${ev?.lineno || 0}`);
+  });
+  self.addEventListener("unhandledrejection", (ev) => {
+    const reason = ev?.reason;
+    addExtLog("error", "Runtime", reason?.message || String(reason || "Unhandled rejection"), reason?.stack || "");
+  });
+}
+
+let activePairing = null;
+let pairPollTimer = null;
 
 const downloadsMap = new Map();
 const statsEventsMap = new Map();
@@ -200,9 +282,22 @@ async function initState() {
         }
       }
     }
+    if (Array.isArray(data.extLogs)) {
+      extLogs = data.extLogs.slice(-MAX_EXT_LOGS);
+    }
+    const grantedOrigins = await getGrantedOrigins();
+    const hasWsPerm = grantedOrigins.includes("ws://*/*") || grantedOrigins.includes("<all_urls>");
+    addExtLog(
+      hasWsPerm ? "info" : "warn",
+      "Runtime",
+      `Extension v${ext.runtime.getManifest?.()?.version || "?"} booted`,
+      `serverUrl=${data.serverUrl || DEFAULT_SERVER_URL} authMode=${data.authMode || "none"} hasAccess=${Boolean(data.accessToken)} wsPerm=${hasWsPerm} origins=${grantedOrigins.join(",") || "none"}`
+    );
   } catch (err) {
     console.warn("Failed to restore Aaxion extension state:", err);
+    addExtLog("error", "Runtime", "Failed to restore extension state", err?.message || String(err));
   }
+  configureSyncAndWs();
 }
 
 function getSortedDownloads() {
@@ -398,17 +493,436 @@ async function getSettings() {
     "serverUrl",
     "masterToken",
     "accessToken",
+    "authMode",
+    "tokenScopes",
+    "pairedUsername",
+    "pairedLabel",
     "tokenUpdatedAt",
+    "enableLiveWs",
+    "autoSyncEnabled",
+    "autoSyncIntervalSec",
   ]);
   const serverUrl = normalizeServerUrl(data.serverUrl || DEFAULT_SERVER_URL);
   const masterToken = String(data.masterToken || "").trim();
   const accessToken = String(data.accessToken || "").trim();
+  const authMode = String(data.authMode || (masterToken ? "master" : accessToken ? "extension" : "")).trim();
+  const rawInterval = Number(data.autoSyncIntervalSec);
+  const autoSyncIntervalSec = Number.isFinite(rawInterval) && rawInterval >= 15
+    ? Math.min(3600, Math.round(rawInterval))
+    : 30;
   return {
     serverUrl,
     masterToken,
     accessToken,
+    authMode,
+    tokenScopes: Array.isArray(data.tokenScopes) ? data.tokenScopes : [],
+    pairedUsername: String(data.pairedUsername || "").trim(),
+    pairedLabel: String(data.pairedLabel || "").trim(),
     tokenUpdatedAt: data.tokenUpdatedAt || 0,
+    enableLiveWs: data.enableLiveWs !== false,
+    autoSyncEnabled: data.autoSyncEnabled !== false,
+    autoSyncIntervalSec,
   };
+}
+
+function getWsStatusPayload() {
+  return {
+    status: liveWsStatus,
+    error: liveWsError,
+    url: liveWsActiveUrl,
+  };
+}
+
+function broadcastWsStatus() {
+  try {
+    ext.runtime.sendMessage({ type: "WS_STATUS_UPDATED", ws: getWsStatusPayload() }).catch(() => {});
+  } catch (_) {}
+}
+
+function setWsStatus(next, errMsg = undefined) {
+  let changed = liveWsStatus !== next;
+  liveWsStatus = next;
+  if (errMsg !== undefined && liveWsError !== errMsg) {
+    liveWsError = errMsg;
+    changed = true;
+  }
+  if (changed) {
+    broadcastWsStatus();
+  }
+}
+
+function stopLiveWsPing() {
+  if (liveWsPingTimer) {
+    clearInterval(liveWsPingTimer);
+    liveWsPingTimer = null;
+  }
+}
+
+async function getGrantedOrigins() {
+  try {
+    if (ext.permissions?.getAll) {
+      const perms = await ext.permissions.getAll();
+      return Array.isArray(perms?.origins) ? perms.origins : [];
+    }
+  } catch (_) {}
+  return [];
+}
+
+function detachAndCloseSocket(sock) {
+  if (!sock) return;
+  sock.onopen = null;
+  sock.onmessage = null;
+  sock.onerror = null;
+  sock.onclose = null;
+  try {
+    sock.close();
+  } catch (_) {}
+}
+
+function clearLiveWsReconnectTimer() {
+  if (liveWsReconnectTimer) {
+    clearTimeout(liveWsReconnectTimer);
+    liveWsReconnectTimer = null;
+  }
+}
+
+function scheduleLiveWsReconnect(delayMs) {
+  clearLiveWsReconnectTimer();
+  const wait = Math.max(1000, Math.min(30000, delayMs || liveWsBackoffMs));
+  liveWsReconnectTimer = setTimeout(() => {
+    liveWsReconnectTimer = null;
+    ensureLiveWsConnected(true).catch(() => {});
+  }, wait);
+}
+
+function stopLiveWs(markDisabled = false) {
+  liveWsEpoch += 1;
+  liveWsManualClose = true;
+  liveWsInFlight = false;
+  stopLiveWsPing();
+  clearLiveWsReconnectTimer();
+  if (liveWs) {
+    const old = liveWs;
+    liveWs = null;
+    detachAndCloseSocket(old);
+  }
+  liveWsConnectingAtMs = 0;
+  setWsStatus(markDisabled ? "disabled" : "disconnected", markDisabled ? "" : undefined);
+}
+
+function buildLiveWsUrl(baseUrl, accessToken) {
+  const clean = normalizeServerUrl(baseUrl);
+  const wsBase = clean.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:");
+  const devId = encodeURIComponent(statsDevice?.deviceId || "browser-ext-default");
+  const devName = encodeURIComponent(statsDevice?.deviceName || "Zen Browser");
+  return `${wsBase}/api/v1/music/stats/ws?tkn=${encodeURIComponent(accessToken)}&deviceId=${devId}&deviceName=${devName}&platform=browser`;
+}
+
+async function ensureLiveWsConnected(forceProbe = false) {
+  if (liveWsInFlight) return;
+  if (liveWs) {
+    if (liveWs.readyState === WebSocket.OPEN) {
+      return;
+    }
+    if (liveWs.readyState === WebSocket.CONNECTING) {
+      const ageMs = Date.now() - liveWsConnectingAtMs;
+      if (liveWsConnectingAtMs > 0 && ageMs < LIVE_WS_STALE_CONNECTING_MS) {
+        return;
+      }
+      const stale = liveWs;
+      liveWs = null;
+      liveWsConnectingAtMs = 0;
+      detachAndCloseSocket(stale);
+      addExtLog("warn", "WS", `Aborted stale CONNECTING socket after ${ageMs}ms`);
+    }
+  }
+
+  liveWsInFlight = true;
+  const myEpoch = liveWsEpoch;
+  try {
+    const settings = await getSettings();
+    if (myEpoch !== liveWsEpoch) return;
+    if (!settings.enableLiveWs) {
+      stopLiveWs(true);
+      return;
+    }
+    if (!settings.serverUrl || (!settings.accessToken && !settings.masterToken)) {
+      stopLiveWs(false);
+      setWsStatus("disconnected", "Sign in to connect Live WS");
+      return;
+    }
+
+    let auth = settings;
+    if (!auth.accessToken && auth.masterToken) {
+      try {
+        auth = await ensureAuth(false);
+      } catch (err) {
+        if (myEpoch !== liveWsEpoch) return;
+        setWsStatus("disconnected", err?.message || "Auth refresh failed");
+        return;
+      }
+    }
+    if (myEpoch !== liveWsEpoch) return;
+    if (!auth.accessToken) {
+      setWsStatus("disconnected", "Missing access token");
+      return;
+    }
+
+    let targetBaseUrl = auth.serverUrl;
+    if (forceProbe || liveWsError) {
+      try {
+        const reachable = await findReachableServerUrl(auth.serverUrl);
+        if (reachable) {
+          targetBaseUrl = reachable;
+        }
+      } catch (_) {}
+    }
+    if (myEpoch !== liveWsEpoch) return;
+
+    const attemptId = ++liveWsAttemptSeq;
+    const wsUrl = buildLiveWsUrl(targetBaseUrl, auth.accessToken);
+    const startedAt = Date.now();
+    let opened = false;
+    let loggedFirstFrame = false;
+
+    clearLiveWsReconnectTimer();
+    if (liveWs) {
+      const old = liveWs;
+      liveWs = null;
+      detachAndCloseSocket(old);
+    }
+
+    liveWsActiveUrl = targetBaseUrl;
+    liveWsManualClose = false;
+    liveWsConnectingAtMs = startedAt;
+    setWsStatus("connecting", "");
+    addExtLog("info", "WS", `[#${attemptId}] Connecting to ${targetBaseUrl}`, redactUrlSecrets(wsUrl));
+    try {
+      const ws = new WebSocket(wsUrl);
+      liveWs = ws;
+      ws.onopen = () => {
+        if (liveWs !== ws) return;
+        opened = true;
+        liveWsBackoffMs = 3000;
+        liveWsConnectingAtMs = 0;
+        setWsStatus("connected", "");
+        addExtLog("info", "WS", `[#${attemptId}] Connected live to ${targetBaseUrl} (${Date.now() - startedAt}ms)`);
+        stopLiveWsPing();
+        liveWsPingTimer = setInterval(() => {
+          if (liveWs === ws && ws.readyState === WebSocket.OPEN) {
+            try { ws.send(JSON.stringify({ type: "PING" })); } catch (_) {}
+          }
+        }, 20000);
+        try { ws.send(JSON.stringify({ type: "PING" })); } catch (_) {}
+      };
+      ws.onmessage = (ev) => {
+        if (liveWs !== ws || loggedFirstFrame) return;
+        loggedFirstFrame = true;
+        let frameType = "raw";
+        try {
+          const parsed = JSON.parse(String(ev?.data || ""));
+          if (parsed?.type) frameType = parsed.type;
+        } catch (_) {}
+        const byteLen = typeof ev?.data === "string" ? ev.data.length : 0;
+        addExtLog("info", "WS", `[#${attemptId}] First frame received: ${frameType} (${byteLen} chars)`);
+      };
+      ws.onclose = (ev) => {
+        if (liveWs !== ws) return;
+        stopLiveWsPing();
+        liveWs = null;
+        liveWsConnectingAtMs = 0;
+        if (liveWsManualClose) return;
+        const elapsed = Date.now() - startedAt;
+        const reason = ev?.reason ? ` (${ev.reason})` : "";
+        const errText = `Closed code ${ev?.code ?? 0}${reason} on ${targetBaseUrl}`;
+        const wait = liveWsBackoffMs;
+        liveWsBackoffMs = Math.min(30000, liveWsBackoffMs * 2);
+        addExtLog(
+          "warn",
+          "WS",
+          `[#${attemptId}] ${errText}`,
+          `opened=${opened} elapsed=${elapsed}ms wasClean=${Boolean(ev?.wasClean)} retryIn=${wait}ms`
+        );
+        setWsStatus("disconnected", errText);
+        scheduleLiveWsReconnect(wait);
+      };
+      ws.onerror = () => {
+        if (liveWs !== ws) return;
+        const elapsed = Date.now() - startedAt;
+        const errText = `Cannot reach WS at ${targetBaseUrl}`;
+        addExtLog(
+          "error",
+          "WS",
+          `[#${attemptId}] ${errText}`,
+          `opened=${opened} readyState=${ws.readyState} elapsed=${elapsed}ms url=${redactUrlSecrets(wsUrl)}`
+        );
+        setWsStatus("disconnected", errText);
+      };
+    } catch (err) {
+      liveWsConnectingAtMs = 0;
+      const errText = err?.message || `Failed to open WS (${targetBaseUrl})`;
+      addExtLog("error", "WS", `[#${attemptId}] ${errText}`, err?.stack || redactUrlSecrets(wsUrl));
+      setWsStatus("disconnected", errText);
+      scheduleLiveWsReconnect(liveWsBackoffMs);
+      liveWsBackoffMs = Math.min(30000, liveWsBackoffMs * 2);
+    }
+  } finally {
+    if (myEpoch === liveWsEpoch) {
+      liveWsInFlight = false;
+    }
+  }
+}
+
+async function runWsDiagnosticProbe() {
+  const settings = await getSettings();
+  const grantedOrigins = await getGrantedOrigins();
+  const hasWsPerm = grantedOrigins.includes("ws://*/*") || grantedOrigins.includes("<all_urls>");
+  const hasWssPerm = grantedOrigins.includes("wss://*/*") || grantedOrigins.includes("<all_urls>");
+  const candidates = buildCandidateServerUrls(settings.serverUrl).slice(0, 3);
+  const results = [];
+
+  let accessToken = settings.accessToken;
+  if (!accessToken && settings.masterToken) {
+    try {
+      const auth = await ensureAuth(false);
+      accessToken = auth.accessToken;
+    } catch (err) {
+      addExtLog("error", "Diag", "Auth refresh failed during WS probe", err?.message || String(err));
+    }
+  }
+
+  for (const base of candidates) {
+    const pingStart = Date.now();
+    let pingOk = false;
+    let pingDetail = "";
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 3000);
+      const r = await fetch(`${base}/api/v1/ping`, { cache: "no-store", signal: ctrl.signal });
+      clearTimeout(t);
+      pingOk = r.ok;
+      pingDetail = `HTTP ${r.status} (${Date.now() - pingStart}ms)`;
+    } catch (err) {
+      pingDetail = `${err?.name || "ERR"}: ${err?.message || String(err)} (${Date.now() - pingStart}ms)`;
+    }
+
+    let wsResult = { ok: false, detail: "skipped (no token)" };
+    if (accessToken) {
+      const wsUrl = buildLiveWsUrl(base, accessToken);
+      wsResult = await new Promise((resolve) => {
+        const t0 = Date.now();
+        let done = false;
+        let sock = null;
+        const finish = (ok, detail) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          detachAndCloseSocket(sock);
+          resolve({ ok, detail });
+        };
+        const timer = setTimeout(() => {
+          finish(false, `timeout after ${Date.now() - t0}ms (readyState=${sock ? sock.readyState : -1})`);
+        }, 5000);
+        try {
+          sock = new WebSocket(wsUrl);
+          sock.onopen = () => {
+            try { sock.send(JSON.stringify({ type: "PING" })); } catch (_) {}
+          };
+          sock.onmessage = (ev) => {
+            let ftype = "frame";
+            try { ftype = JSON.parse(String(ev?.data || ""))?.type || "frame"; } catch (_) {}
+            finish(true, `open + ${ftype} in ${Date.now() - t0}ms`);
+          };
+          sock.onerror = () => {
+            finish(false, `onerror readyState=${sock.readyState} after ${Date.now() - t0}ms`);
+          };
+          sock.onclose = (ev) => {
+            finish(false, `close code=${ev?.code ?? 0} wasClean=${Boolean(ev?.wasClean)} after ${Date.now() - t0}ms`);
+          };
+        } catch (err) {
+          finish(false, `throw ${err?.message || String(err)}`);
+        }
+      });
+    }
+
+    const line = `${base} | ping=${pingOk ? "OK" : "FAIL"} (${pingDetail}) | ws=${wsResult.ok ? "OK" : "FAIL"} (${wsResult.detail})`;
+    addExtLog(wsResult.ok ? "info" : "warn", "Diag", `Probe ${base}`, line);
+    results.push({ base, pingOk, pingDetail, wsOk: wsResult.ok, wsDetail: wsResult.detail });
+  }
+
+  return { hasWsPerm, hasWssPerm, grantedOrigins, results };
+}
+
+function sendLiveTickWs(event, playbackStatus = "Playing", positionMs = 0) {
+  if (!event) return;
+  if (!liveWs || liveWs.readyState !== WebSocket.OPEN) {
+    ensureLiveWsConnected().catch(() => {});
+    return;
+  }
+  try {
+    liveWs.send(
+      JSON.stringify({
+        type: "LIVE_TICK",
+        sessionId: event.eventId,
+        songKey: event.songKey,
+        playbackStatus: String(playbackStatus || "Playing"),
+        title: event.title,
+        artists: event.artists || [],
+        album: event.album || "",
+        trackId: event.trackId || 0,
+        positionMs: Math.max(0, Math.round(Number(positionMs) || 0)),
+        durationMs: event.durationMs || 0,
+        listenedMs: event.listenedMs || 0,
+        sourceApp: event.sourceApp || "YouTube Music",
+      })
+    );
+  } catch (_) {}
+}
+
+async function runAutoSyncTick() {
+  if (autoSyncInFlight) return;
+  const settings = await getSettings();
+  if (!settings.autoSyncEnabled) return;
+  if (!settings.accessToken && !settings.masterToken) return;
+  const hasPending = getSortedStatsEvents().some(
+    (e) =>
+      isEligibleForServerSync(e) &&
+      (!e.syncedAtMs || (e.updatedAtMs || 0) > e.syncedAtMs)
+  );
+  if (!hasPending) return;
+  autoSyncInFlight = true;
+  try {
+    await syncStatsToServer();
+  } catch (err) {
+    addExtLog("warn", "Sync", "Auto-sync failed", err?.message || String(err));
+  } finally {
+    autoSyncInFlight = false;
+  }
+}
+
+async function configureSyncAndWs() {
+  const settings = await getSettings();
+  if (settings.enableLiveWs) {
+    ensureLiveWsConnected().catch(() => {});
+  } else {
+    stopLiveWs(true);
+  }
+
+  const nextMs = settings.autoSyncEnabled
+    ? Math.max(15000, settings.autoSyncIntervalSec * 1000)
+    : 0;
+  if (nextMs !== currentSyncIntervalMs) {
+    if (autoSyncTimer) {
+      clearInterval(autoSyncTimer);
+      autoSyncTimer = null;
+    }
+    currentSyncIntervalMs = nextMs;
+    if (nextMs > 0) {
+      autoSyncTimer = setInterval(() => {
+        runAutoSyncTick().catch(() => {});
+      }, nextMs);
+    }
+  }
 }
 
 function buildCandidateServerUrls(primaryUrl) {
@@ -552,6 +1066,10 @@ async function generateAccessToken(serverUrl, masterToken) {
     serverUrl: activeUrl,
     masterToken: cleanMaster,
     accessToken: newToken,
+    authMode: "master",
+    tokenScopes: [],
+    pairedUsername: "",
+    pairedLabel: "",
     tokenUpdatedAt: now,
   });
 
@@ -559,6 +1077,144 @@ async function generateAccessToken(serverUrl, masterToken) {
     serverUrl: activeUrl,
     accessToken: newToken,
     tokenUpdatedAt: now,
+  };
+}
+
+function stopPairingPoll() {
+  if (pairPollTimer) {
+    clearInterval(pairPollTimer);
+    pairPollTimer = null;
+  }
+}
+
+function broadcastPairingState(extra = {}) {
+  ext.runtime
+    .sendMessage({
+      type: "PAIRING_UPDATED",
+      pairing: activePairing
+        ? {
+            status: activePairing.status,
+            approveUrl: activePairing.approveUrl,
+            expiresAtMs: activePairing.expiresAtMs,
+            serverUrl: activePairing.serverUrl,
+            error: activePairing.error || "",
+          }
+        : null,
+      ...extra,
+    })
+    .catch(() => {});
+}
+
+async function startBrowserPairing(serverUrl) {
+  const cleanUrl = normalizeServerUrl(serverUrl || DEFAULT_SERVER_URL);
+  if (!cleanUrl) {
+    throw new Error("Server URL is required.");
+  }
+  stopPairingPoll();
+
+  const { serverUrl: activeUrl, response } = await fetchWithServerFallback(
+    cleanUrl,
+    (base) =>
+      fetch(`${base}/api/v1/auth/pair/start`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          label: "Zen Browser Extension",
+          clientType: "browser_extension",
+          scopes: ["READ_MEDIA", "WRITE_MEDIA", "READ_STATS", "WRITE_STATS"],
+        }),
+      })
+  );
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.pollToken || !data.approveUrl) {
+    throw new Error(data.error || data.message || `Pairing failed (HTTP ${response.status})`);
+  }
+
+  activePairing = {
+    serverUrl: activeUrl,
+    pollToken: data.pollToken,
+    approveUrl: data.approveUrl,
+    expiresAtMs: data.expiresAtMs || Date.now() + 5 * 60 * 1000,
+    status: "pending",
+    error: "",
+  };
+
+  await ext.storage.local.set({ serverUrl: activeUrl });
+  broadcastPairingState();
+
+  const pollInterval = Math.max(1500, Number(data.pollIntervalMs) || 2000);
+  pairPollTimer = setInterval(async () => {
+    if (!activePairing || activePairing.status !== "pending") {
+      stopPairingPoll();
+      return;
+    }
+    if (Date.now() > activePairing.expiresAtMs) {
+      activePairing.status = "expired";
+      activePairing.error = "Pairing link expired. Start again.";
+      stopPairingPoll();
+      broadcastPairingState();
+      return;
+    }
+    try {
+      const pollRes = await fetch(
+        `${activePairing.serverUrl}/api/v1/auth/pair/status?pollToken=${encodeURIComponent(activePairing.pollToken)}`
+      );
+      const pData = await pollRes.json().catch(() => ({}));
+      if (!pollRes.ok) {
+        if (pollRes.status === 404) {
+          activePairing.status = "expired";
+          activePairing.error = "Pairing link no longer exists.";
+          stopPairingPoll();
+          broadcastPairingState();
+        }
+        return;
+      }
+      if (pData.status === "approved" && pData.token) {
+        const pairedUrl = activePairing.serverUrl;
+        const now = Date.now();
+        stopPairingPoll();
+        activePairing = null;
+        await ext.storage.local.set({
+          serverUrl: pairedUrl,
+          masterToken: "",
+          accessToken: pData.token,
+          authMode: "extension",
+          tokenScopes: Array.isArray(pData.scopes) ? pData.scopes : [],
+          pairedUsername: String(pData.username || "").trim(),
+          pairedLabel: String(pData.label || "Zen Browser Extension").trim(),
+          tokenUpdatedAt: now,
+        });
+        refreshLibraryCache(true);
+        configureSyncAndWs();
+        showNotification(
+          "Aaxion Music Connected",
+          pData.username
+            ? `Paired as @${pData.username} with scoped extension permissions.`
+            : "Paired with scoped extension permissions."
+        );
+        broadcastPairingState({ connected: true });
+      } else if (pData.status === "denied" || pData.status === "expired" || pData.status === "consumed") {
+        activePairing.status = pData.status;
+        activePairing.error =
+          pData.status === "denied"
+            ? "Connection denied in browser."
+            : "Pairing link expired or already used.";
+        stopPairingPoll();
+        broadcastPairingState();
+      }
+    } catch (_) {
+      // Transient network error; keep polling until timeout.
+    }
+  }, pollInterval);
+
+  if (ext.tabs?.create) {
+    await ext.tabs.create({ url: data.approveUrl });
+  }
+  return {
+    serverUrl: activeUrl,
+    approveUrl: data.approveUrl,
+    expiresAtMs: activePairing.expiresAtMs,
   };
 }
 
@@ -576,7 +1232,9 @@ async function ensureAuth(forceRefresh = false) {
 
   if (!settings.masterToken) {
     const err = new Error(
-      "Authentication required. Enter your Master Token in the Aaxion extension popup."
+      settings.authMode === "extension"
+        ? "Extension API key expired or was revoked. Click 'Connect via Browser' to reconnect."
+        : "Authentication required. Click 'Connect via Browser' in the Aaxion extension popup."
     );
     err.code = "AUTH_REQUIRED";
     throw err;
@@ -1263,6 +1921,7 @@ async function recordStatsHeartbeat(msg) {
   statsEventsMap.set(eventId, nextEvent);
   scheduleStatsPersist(Boolean(msg?.flush));
   broadcastStatsUpdated();
+  sendLiveTickWs(nextEvent, msg?.playbackStatus || "Playing", msg?.positionMs || 0);
   return nextEvent;
 }
 
@@ -1411,6 +2070,10 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === "GET_STATE") {
       const settings = await getSettings();
       refreshLibraryCache(false);
+      if (settings.enableLiveWs && (settings.accessToken || settings.masterToken) && liveWsStatus === "disconnected") {
+        liveWsBackoffMs = 3000;
+        ensureLiveWsConnected(false).catch(() => {});
+      }
       sendResponse({
         ok: true,
         settings: {
@@ -1418,14 +2081,89 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           hasMasterToken: Boolean(settings.masterToken),
           hasAccessToken: Boolean(settings.accessToken),
           masterToken: settings.masterToken,
+          authMode: settings.authMode,
+          tokenScopes: settings.tokenScopes,
+          pairedUsername: settings.pairedUsername,
+          pairedLabel: settings.pairedLabel,
           tokenUpdatedAt: settings.tokenUpdatedAt,
+          enableLiveWs: settings.enableLiveWs,
+          autoSyncEnabled: settings.autoSyncEnabled,
+          autoSyncIntervalSec: settings.autoSyncIntervalSec,
         },
+        ws: getWsStatusPayload(),
+        pairing: activePairing
+          ? {
+              status: activePairing.status,
+              approveUrl: activePairing.approveUrl,
+              expiresAtMs: activePairing.expiresAtMs,
+              serverUrl: activePairing.serverUrl,
+              error: activePairing.error || "",
+            }
+          : null,
         downloads: getSortedDownloads(),
         library: {
           videoIds: libraryCache.videoIds,
           titleKeys: libraryCache.titleKeys,
         },
       });
+      return;
+    }
+
+    if (msg?.type === "START_PAIRING") {
+      const current = await getSettings();
+      const res = await startBrowserPairing(
+        msg.serverUrl || current.serverUrl || DEFAULT_SERVER_URL
+      );
+      sendResponse({ ok: true, ...res });
+      return;
+    }
+
+    if (msg?.type === "CANCEL_PAIRING") {
+      stopPairingPoll();
+      activePairing = null;
+      broadcastPairingState();
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg?.type === "RECONNECT_WS") {
+      liveWsBackoffMs = 3000;
+      liveWsError = "";
+      stopLiveWs(false);
+      await ensureLiveWsConnected(true);
+      sendResponse({ ok: true, ws: getWsStatusPayload() });
+      return;
+    }
+
+    if (msg?.type === "SAVE_SYNC_SETTINGS") {
+      const enableLiveWs = Boolean(msg.enableLiveWs);
+      const autoSyncEnabled = Boolean(msg.autoSyncEnabled);
+      const rawSec = Number(msg.autoSyncIntervalSec);
+      const autoSyncIntervalSec = Number.isFinite(rawSec) && rawSec >= 15
+        ? Math.min(3600, Math.round(rawSec))
+        : 30;
+      await ext.storage.local.set({ enableLiveWs, autoSyncEnabled, autoSyncIntervalSec });
+      liveWsBackoffMs = 3000;
+      await configureSyncAndWs();
+      sendResponse({ ok: true, ws: getWsStatusPayload() });
+      return;
+    }
+
+    if (msg?.type === "DISCONNECT_AUTH") {
+      stopPairingPoll();
+      stopLiveWs(false);
+      activePairing = null;
+      await ext.storage.local.set({
+        masterToken: "",
+        accessToken: "",
+        authMode: "",
+        tokenScopes: [],
+        pairedUsername: "",
+        pairedLabel: "",
+        tokenUpdatedAt: 0,
+      });
+      broadcastPairingState();
+      sendResponse({ ok: true });
       return;
     }
 
@@ -1459,6 +2197,7 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (msg.generateToken !== false && masterToken) {
         const res = await generateAccessToken(serverUrl, masterToken);
         refreshLibraryCache(true);
+        configureSyncAndWs();
         sendResponse({
           ok: true,
           serverUrl: res.serverUrl,
@@ -1520,6 +2259,7 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
     if (msg?.type === "GET_STATS") {
       const settings = await getSettings();
+      refreshLibraryCache(false);
       const allEvents = getSortedStatsEvents();
       sendResponse({
         ok: true,
@@ -1527,6 +2267,10 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         stats: getStatsSummaryPayload(),
         allEvents,
         syncPayload: buildServerSyncPayload(allEvents),
+        library: {
+          videoIds: libraryCache.videoIds,
+          titleKeys: libraryCache.titleKeys,
+        },
       });
       return;
     }
@@ -1574,6 +2318,48 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       return;
     }
 
+    if (msg?.type === "GET_LOGS") {
+      const settings = await getSettings();
+      const grantedOrigins = await getGrantedOrigins();
+      sendResponse({
+        ok: true,
+        logs: extLogs,
+        ws: getWsStatusPayload(),
+        grantedOrigins,
+        settings: {
+          serverUrl: settings.serverUrl,
+          authMode: settings.authMode,
+          hasAccessToken: Boolean(settings.accessToken),
+          hasMasterToken: Boolean(settings.masterToken),
+          tokenScopes: settings.tokenScopes,
+          pairedUsername: settings.pairedUsername,
+          enableLiveWs: settings.enableLiveWs,
+          autoSyncEnabled: settings.autoSyncEnabled,
+          autoSyncIntervalSec: settings.autoSyncIntervalSec,
+        },
+      });
+      return;
+    }
+
+    if (msg?.type === "DIAG_WS_PROBE") {
+      const probe = await runWsDiagnosticProbe();
+      sendResponse({ ok: true, ...probe });
+      return;
+    }
+
+    if (msg?.type === "APPEND_LOG") {
+      addExtLog(msg.level || "error", msg.source || "UI", msg.message || "", msg.detail || "");
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg?.type === "CLEAR_LOGS") {
+      extLogs = [];
+      scheduleLogsPersist(true);
+      sendResponse({ ok: true, logs: [] });
+      return;
+    }
+
     if (msg?.type === "OPEN_POPUP") {
       try {
         if (ext.action?.openPopup) {
@@ -1588,6 +2374,7 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
     sendResponse({ ok: false, error: "Unknown message type" });
   })().catch((err) => {
+    addExtLog("error", "Runtime", `Handler failed for ${msg?.type || "?"}`, err?.message || String(err));
     sendResponse({ ok: false, error: err?.message || String(err) });
   });
 
